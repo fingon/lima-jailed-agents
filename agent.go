@@ -37,6 +37,9 @@ const (
 	openCodeConfigEnvironment        = "OPENCODE_CONFIG_DIR"
 	openCodeConfigContentEnvironment = "OPENCODE_CONFIG_CONTENT"
 	openCodePermissionConfig         = `{"permission":"allow"}`
+	openCodeStandaloneFlag           = "--standalone"
+	openCodeServerFlag               = "--server"
+	openCodeServerError              = "OpenCode server options are unavailable: LJA requires standalone mode"
 	codexNoDaemonFlag                = "--no-daemon"
 	codeXPermissionFlag              = "--dangerously-bypass-approvals-and-sandbox"
 	claudePermissionFlag             = "--dangerously-skip-permissions"
@@ -662,6 +665,18 @@ func agentWrapperContent(stateRoot, agentName, executablePath string) (string, e
 		)
 		quotedExecutable += " ${daemon_flag:+\"$daemon_flag\"}"
 	}
+	if agentName == openCodeAgentName {
+		lines = append(lines,
+			"standalone_flag="+shellQuote(openCodeStandaloneFlag),
+			"for argument in \"$@\"; do",
+			"    case \"$argument\" in",
+			"        "+openCodeStandaloneFlag+") standalone_flag='' ;;",
+			"        "+openCodeServerFlag+"|"+openCodeServerFlag+"=*) echo "+shellQuote(openCodeServerError)+" >&2; exit 2 ;;",
+			"    esac",
+			"done",
+		)
+		quotedExecutable += " ${standalone_flag:+\"$standalone_flag\"}"
+	}
 	if agent.PermissionFlag == "" {
 		return strings.Join(append(lines, "exec "+quotedExecutable+" \"$@\""), "\n") + "\n", nil
 	}
@@ -929,6 +944,14 @@ func BuildAgentInvocation(agentName string, arguments []string) ([]string, map[s
 	environment := make(map[string]string)
 	if agentName == openCodeAgentName {
 		environment[openCodeConfigContentEnvironment] = openCodePermissionConfig
+		for _, argument := range arguments {
+			if argument == openCodeServerFlag || strings.HasPrefix(argument, openCodeServerFlag+"=") {
+				return nil, nil, ljaError("%s", openCodeServerError)
+			}
+		}
+		if !hasOption(arguments, []string{openCodeStandaloneFlag}) {
+			invocation = append([]string{openCodeStandaloneFlag}, arguments...)
+		}
 	}
 	if agentName == claudeAgentName {
 		environment[claudeDisableAutoUpdater] = claudeDisableAutoUpdaterValue

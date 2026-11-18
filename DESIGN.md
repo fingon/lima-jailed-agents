@@ -860,3 +860,7 @@ and revocation against a real GnuPG agent; it never uses the caller's keyring.
 `tools_live_test.go` provides an opt-in disposable Lima smoke test for the
 logical-tool chain; set `LJA_TEST_REAL_LIMA=1` to run the default and Fedora
 templates, or set `LJA_TEST_REAL_LIMA_TEMPLATES` to choose templates.
+
+OpenCode v2 launches use `--standalone` to avoid automatically starting the
+shared background service. Explicit `--server` options are rejected. Existing
+services are not stopped; explicit service-management commands remain available.

@@ -415,3 +415,7 @@ agent's database still needs real-Lima validation.
 
 See [DESIGN.md](DESIGN.md) for implementation guarantees and
 [TODO.md](TODO.md) for remaining integration validation.
+
+OpenCode v2 launches use `--standalone` to avoid automatically starting the
+shared background service. Explicit `--server` options are rejected. Existing
+services are not stopped; explicit service-management commands remain available.

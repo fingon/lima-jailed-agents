@@ -681,7 +681,7 @@ func TestAgentInvocationAndWrappers(t *testing.T) {
 	assert.DeepEqual(t, arguments, []string{claudePermissionFlag})
 	arguments, environment, err = BuildAgentInvocation("opencode", []string{opencodeRunCommand, opencodePromptValue})
 	assert.NilError(t, err)
-	assert.DeepEqual(t, arguments, []string{opencodeRunCommand, opencodePromptValue})
+	assert.DeepEqual(t, arguments, []string{openCodeStandaloneFlag, opencodeRunCommand, opencodePromptValue})
 	assert.Equal(t, environment[openCodeConfigContentEnvironment], openCodePermissionConfig)
 
 	state := filepath.Join(t.TempDir(), "state")
@@ -1100,6 +1100,43 @@ func TestCodexInvocationsAndWrappersDisableDaemon(t *testing.T) {
 			output, err = exec.Command(wrapper, arguments...).CombinedOutput()
 			assert.NilError(t, err, string(output))
 			assert.Equal(t, string(output), strings.Join(test.expected, "\n")+"\n")
+		})
+	}
+}
+
+func TestOpenCodeStandalone(t *testing.T) {
+	root := t.TempDir()
+	executable := filepath.Join(root, "fake")
+	assert.NilError(t, os.WriteFile(executable, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o700))
+	content, err := AgentWrapperContent(root, openCodeAgentName, executable)
+	assert.NilError(t, err)
+	wrapper := filepath.Join(root, "wrapper")
+	assert.NilError(t, os.WriteFile(wrapper, []byte(content), 0o700))
+	for _, test := range []struct {
+		name   string
+		args   []string
+		reject bool
+	}{
+		{"default launch", nil, false},
+		{opencodeRunCommand, []string{opencodeRunCommand, "hello"}, false},
+		{"standalone", []string{openCodeStandaloneFlag}, false},
+		{"server", []string{openCodeServerFlag, "http://localhost:4096"}, true},
+		{"server equals", []string{openCodeServerFlag + "=http://localhost:4096"}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			args, env, err := BuildAgentInvocation(openCodeAgentName, test.args)
+			output, wrapperErr := exec.Command(wrapper, test.args...).CombinedOutput()
+			if test.reject {
+				assert.Assert(t, err != nil)
+				assert.Assert(t, wrapperErr != nil)
+				assert.Assert(t, strings.Contains(string(output), openCodeServerError))
+				return
+			}
+			assert.NilError(t, err)
+			assert.NilError(t, wrapperErr)
+			assert.Equal(t, env[openCodeConfigContentEnvironment], openCodePermissionConfig)
+			assert.Equal(t, strings.Count(string(output), openCodeStandaloneFlag), 1)
+			assert.Equal(t, string(output), strings.Join(args, "\n")+"\n")
 		})
 	}
 }
