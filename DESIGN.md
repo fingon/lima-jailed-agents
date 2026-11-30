@@ -268,6 +268,7 @@ packages:
 tools: []
 agents: []
 copy_git_config: true
+copy_claude_settings: true
 env: {}
 env_passthrough: []
 setup: []
@@ -565,6 +566,30 @@ Explicit host configuration-directory environment overrides are honored when
 locating sources. Missing sources leave existing copies unchanged. Destination
 symlinks, non-regular files, and paths resolving outside the state root are
 errors. Temporary files are fsynced before rename.
+
+Claude preparation reads `settings.json` from the same host configuration
+directory as `CLAUDE.md`. It upserts these keys when present and preserves
+other guest keys in `<state>/.claude/settings.json`.
+
+- Model and responses include `model`, `language`, `effortLevel`,
+  `alwaysThinkingEnabled`, and `showThinkingSummaries`.
+- Git preferences include `attribution` and `includeGitInstructions`.
+- Session preferences include `autoCompactEnabled`, `autoMemoryEnabled`, and
+  `showClearContextOnPlanAccept`. Auto memory uses guest storage.
+- Terminal preferences include `verbose`, `editorMode`, `vimInsertModeRemaps`,
+  `viewMode`, `promptSuggestionEnabled`, `spinnerTipsEnabled`,
+  `spinnerTipsOverride`, `spinnerVerbs`, `showTurnDuration`,
+  `terminalProgressBarEnabled`, `syntaxHighlightingDisabled`,
+  `prefersReducedMotion`, `axScreenReader`, and built-in `theme` values.
+
+Hooks, plugins, custom themes, host paths, credentials, permission settings,
+and transcript retention are excluded.
+A state-root advisory lock serializes the read and atomic replacement across
+LJA preparations. Missing sources and unchanged settings require no write.
+Invalid JSON fails preparation without replacing the destination.
+The `copy_claude_settings` boolean defaults to true. An explicit project
+value overrides the global value. Disabling it leaves the destination in
+place and allows instruction sync to continue.
 
 Codex trust editing uses the pinned
 `github.com/pelletier/go-toml/v2/unstable/edit` document editor. It supports

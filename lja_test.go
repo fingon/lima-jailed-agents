@@ -392,7 +392,7 @@ func TestDevelopmentConfigurationYAMLOutputIsDeterministic(t *testing.T) {
 		EnvPassthrough: []string{tokenEnvironment},
 		Setup:          []SetupCommand{{Source: "/private/source.yaml", Index: 7, Command: "make dep\nmake build\n"}},
 	}
-	want := "gpg_forwarding: false\ngithub:\n  enabled: false\n  token_command: []\nlima: {}\npackages:\n  - make\n  - git\ntools:\n  - prek\n  - uv\nagents:\n  - claude\ncopy_git_config: false\nenv:\n  A_FIRST: first\n  Z_LAST: last\nenv_passthrough:\n  - TOKEN\nsetup:\n  - |\n    make dep\n    make build\n"
+	want := "gpg_forwarding: false\ngithub:\n  enabled: false\n  token_command: []\nlima: {}\npackages:\n  - make\n  - git\ntools:\n  - prek\n  - uv\nagents:\n  - claude\ncopy_git_config: false\ncopy_claude_settings: false\nenv:\n  A_FIRST: first\n  Z_LAST: last\nenv_passthrough:\n  - TOKEN\nsetup:\n  - |\n    make dep\n    make build\n"
 	encoded, err := yamlConfiguration(config)
 	assert.NilError(t, err)
 	assert.Equal(t, string(encoded), want)

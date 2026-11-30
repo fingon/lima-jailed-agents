@@ -1,6 +1,7 @@
 package lja
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -267,4 +268,108 @@ func ensureClaudeDirectoryTrust(stateRoot string, directories []string, lockDire
 
 func EnsureClaudeDirectoryTrust(stateRoot string, directories []string, lockDirectory string) error {
 	return ensureClaudeDirectoryTrust(stateRoot, directories, lockDirectory)
+}
+
+func refreshClaudeSettings(stateRoot string, hostEnvironment map[string]string, lockDirectory string) (bool, error) {
+	sourceInstruction, destinationInstruction, err := agentInstructionPaths(stateRoot, claudeAgentName, hostEnvironment)
+	if err != nil {
+		return false, err
+	}
+	source := filepath.Join(filepath.Dir(sourceInstruction), claudeSettingsFileName)
+	destination := filepath.Join(filepath.Dir(destinationInstruction), claudeSettingsFileName)
+	canonicalState := filepath.Dir(filepath.Dir(destination))
+	digest := sha256.Sum256([]byte(canonicalState))
+	changed := false
+	err = withAdvisoryLock(AdvisoryLockOptions{
+		Project:       canonicalState,
+		VMName:        "claude-settings-" + hex.EncodeToString(digest[:]),
+		LockDirectory: lockDirectory,
+	}, func(string) error {
+		host, err := readClaudeSettings(source)
+		if err != nil || host == nil {
+			return err
+		}
+		if err := validateAgentFileDestination(canonicalState, destination); err != nil {
+			return err
+		}
+		guest, err := readClaudeSettings(destination)
+		if err != nil {
+			return err
+		}
+		if guest == nil {
+			guest = make(map[string]json.RawMessage)
+		}
+		original, err := json.MarshalIndent(guest, "", "  ")
+		if err != nil {
+			return ljaError("cannot encode Claude settings %s: %w", destination, err)
+		}
+		for _, key := range []string{
+			"alwaysThinkingEnabled", "attribution", "autoCompactEnabled", "autoMemoryEnabled",
+			"axScreenReader", "editorMode", "effortLevel", "includeGitInstructions", "language",
+			"model", "prefersReducedMotion", "promptSuggestionEnabled", "showClearContextOnPlanAccept",
+			"showThinkingSummaries", "showTurnDuration", "spinnerTipsEnabled", "spinnerTipsOverride",
+			"spinnerVerbs", "syntaxHighlightingDisabled", "terminalProgressBarEnabled", "verbose",
+			"viewMode", "vimInsertModeRemaps",
+		} {
+			if value, exists := host[key]; exists {
+				guest[key] = value
+			}
+		}
+		const themeKey = "theme"
+		if value, exists := host[themeKey]; exists && isBuiltInClaudeTheme(value) {
+			guest[themeKey] = value
+		}
+		content, err := json.MarshalIndent(guest, "", "  ")
+		if err != nil {
+			return ljaError("cannot encode Claude settings %s: %w", destination, err)
+		}
+		if bytes.Equal(original, content) {
+			return nil
+		}
+		if err := replaceAgentFile(canonicalState, destination, append(content, '\n')); err != nil {
+			return err
+		}
+		changed = true
+		slog.Debug("refreshed Claude settings", "source", source, "destination", destination)
+		return nil
+	})
+	return changed, err
+}
+
+func isBuiltInClaudeTheme(value json.RawMessage) bool {
+	var theme string
+	if err := json.Unmarshal(value, &theme); err != nil {
+		return false
+	}
+	switch theme {
+	case "auto", "dark", "light", "dark-daltonized", "light-daltonized", "dark-ansi", "light-ansi":
+		return true
+	default:
+		return false
+	}
+}
+
+func readClaudeSettings(path string) (map[string]json.RawMessage, error) {
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, ljaError("cannot inspect Claude settings %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, ljaError("Claude settings must be a regular file: %s", path)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, ljaError("cannot read Claude settings %s: %w", path, err)
+	}
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal(content, &settings); err != nil {
+		return nil, ljaError("cannot parse Claude settings %s: %w", path, err)
+	}
+	if settings == nil {
+		return nil, ljaError("Claude settings must be a JSON object: %s", path)
+	}
+	return settings, nil
 }

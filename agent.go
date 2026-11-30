@@ -20,6 +20,7 @@ const (
 	openCodeStateDirectoryName       = ".opencode"
 	openCodeDirectoryName            = "opencode"
 	agentInstructionFileName         = "AGENTS.md"
+	claudeSettingsFileName           = "settings.json"
 	claudeInstructionFileName        = "CLAUDE.md"
 	agentWrapperRoot                 = "/tmp/lja"
 	nodeCommand                      = "node"
@@ -810,6 +811,11 @@ func prepareAgentNamesLocked(options agentPreparationOptions, agentNames []strin
 		}
 		if agentName == claudeAgentName {
 			claudeRequested = true
+			if developmentConfigOrDefault(options.development).CopyClaudeSettings {
+				if _, err := refreshClaudeSettings(stateRoot, nil, options.lockDirectory); err != nil {
+					return ljaError("cannot prepare agent %s in VM %s: %w", agentName, options.vmName, err)
+				}
+			}
 		}
 		executables = append(executables, AgentExecutable{Name: agentName, Path: executablePath})
 	}

@@ -28,6 +28,7 @@ const (
 	configTools                         = "tools"
 	configAgents                        = "agents"
 	configCopyGitConfig                 = "copy_git_config"
+	configCopyClaudeSettings            = "copy_claude_settings"
 	configEnvironment                   = "env"
 	configEnvironmentPassthrough        = "env_passthrough"
 	configSetup                         = "setup"
@@ -63,57 +64,61 @@ type GitHubConfig struct {
 }
 
 type DevelopmentConfig struct {
-	GPGForwarding  bool
-	GitHub         GitHubConfig
-	Lima           map[string]any
-	Packages       []string
-	Tools          []string
-	Agents         []string
-	CopyGitConfig  bool
-	Env            map[string]string
-	EnvPassthrough []string
-	Setup          []SetupCommand
+	GPGForwarding      bool
+	GitHub             GitHubConfig
+	Lima               map[string]any
+	Packages           []string
+	Tools              []string
+	Agents             []string
+	CopyGitConfig      bool
+	CopyClaudeSettings bool
+	Env                map[string]string
+	EnvPassthrough     []string
+	Setup              []SetupCommand
 }
 
 type DevelopmentConfigYAML struct {
-	GPGForwarding  bool              `yaml:"gpg_forwarding"`
-	GitHub         GitHubConfig      `yaml:"github"`
-	Lima           map[string]any    `yaml:"lima"`
-	Packages       []string          `yaml:"packages"`
-	Tools          []string          `yaml:"tools"`
-	Agents         []string          `yaml:"agents"`
-	CopyGitConfig  bool              `yaml:"copy_git_config"`
-	Env            map[string]string `yaml:"env"`
-	EnvPassthrough []string          `yaml:"env_passthrough"`
-	Setup          []string          `yaml:"setup"`
+	GPGForwarding      bool              `yaml:"gpg_forwarding"`
+	GitHub             GitHubConfig      `yaml:"github"`
+	Lima               map[string]any    `yaml:"lima"`
+	Packages           []string          `yaml:"packages"`
+	Tools              []string          `yaml:"tools"`
+	Agents             []string          `yaml:"agents"`
+	CopyGitConfig      bool              `yaml:"copy_git_config"`
+	CopyClaudeSettings bool              `yaml:"copy_claude_settings"`
+	Env                map[string]string `yaml:"env"`
+	EnvPassthrough     []string          `yaml:"env_passthrough"`
+	Setup              []string          `yaml:"setup"`
 }
 
 func DefaultDevelopmentConfig() DevelopmentConfig {
 	return DevelopmentConfig{
-		GitHub:         GitHubConfig{TokenCommand: []string{}},
-		Lima:           make(map[string]any),
-		Packages:       []string{gitCommand, makeCommand},
-		Tools:          []string{},
-		Agents:         []string{},
-		CopyGitConfig:  true,
-		Env:            make(map[string]string),
-		EnvPassthrough: []string{},
-		Setup:          []SetupCommand{},
+		GitHub:             GitHubConfig{TokenCommand: []string{}},
+		Lima:               make(map[string]any),
+		Packages:           []string{gitCommand, makeCommand},
+		Tools:              []string{},
+		Agents:             []string{},
+		CopyGitConfig:      true,
+		CopyClaudeSettings: true,
+		Env:                make(map[string]string),
+		EnvPassthrough:     []string{},
+		Setup:              []SetupCommand{},
 	}
 }
 
 func (config DevelopmentConfig) clone() DevelopmentConfig {
 	cloned := DevelopmentConfig{
-		GPGForwarding:  config.GPGForwarding,
-		GitHub:         config.GitHub.clone(),
-		Lima:           mergeLimaConfig(nil, config.Lima),
-		Packages:       append([]string{}, config.Packages...),
-		Tools:          append([]string{}, config.Tools...),
-		Agents:         append([]string{}, config.Agents...),
-		CopyGitConfig:  config.CopyGitConfig,
-		Env:            make(map[string]string, len(config.Env)),
-		EnvPassthrough: append([]string{}, config.EnvPassthrough...),
-		Setup:          append([]SetupCommand{}, config.Setup...),
+		GPGForwarding:      config.GPGForwarding,
+		GitHub:             config.GitHub.clone(),
+		Lima:               mergeLimaConfig(nil, config.Lima),
+		Packages:           append([]string{}, config.Packages...),
+		Tools:              append([]string{}, config.Tools...),
+		Agents:             append([]string{}, config.Agents...),
+		CopyGitConfig:      config.CopyGitConfig,
+		CopyClaudeSettings: config.CopyClaudeSettings,
+		Env:                make(map[string]string, len(config.Env)),
+		EnvPassthrough:     append([]string{}, config.EnvPassthrough...),
+		Setup:              append([]SetupCommand{}, config.Setup...),
 	}
 	maps.Copy(cloned.Env, config.Env)
 	return cloned
@@ -129,16 +134,17 @@ func (config DevelopmentConfig) AsYAML() DevelopmentConfigYAML {
 	environment := make(map[string]string, len(config.Env))
 	maps.Copy(environment, config.Env)
 	return DevelopmentConfigYAML{
-		GPGForwarding:  config.GPGForwarding,
-		GitHub:         config.GitHub.clone(),
-		Lima:           mergeLimaConfig(nil, config.Lima),
-		Packages:       packages,
-		Tools:          append([]string{}, config.Tools...),
-		Agents:         append([]string{}, config.Agents...),
-		CopyGitConfig:  config.CopyGitConfig,
-		Env:            environment,
-		EnvPassthrough: passthrough,
-		Setup:          setup,
+		GPGForwarding:      config.GPGForwarding,
+		GitHub:             config.GitHub.clone(),
+		Lima:               mergeLimaConfig(nil, config.Lima),
+		Packages:           packages,
+		Tools:              append([]string{}, config.Tools...),
+		Agents:             append([]string{}, config.Agents...),
+		CopyGitConfig:      config.CopyGitConfig,
+		CopyClaudeSettings: config.CopyClaudeSettings,
+		Env:                environment,
+		EnvPassthrough:     passthrough,
+		Setup:              setup,
 	}
 }
 
@@ -190,7 +196,9 @@ type sourceDevelopmentConfig struct {
 	Agents                           []string
 	HasAgents                        bool
 	CopyGitConfig                    bool
+	CopyClaudeSettings               bool
 	HasCopyGitConfig                 bool
+	HasCopyClaudeSettings            bool
 	Env                              map[string]string
 	HasEnv                           bool
 	EnvPassthrough                   []string
@@ -428,7 +436,7 @@ func decodeDevelopmentConfig(content []byte, isProject bool) (sourceDevelopmentC
 		return sourceDevelopmentConfig{}, err
 	}
 	allowed := map[string]bool{
-		configGPGForwarding: true, configGitHub: true, configLima: true, configPackages: true, configTools: true, configAgents: true, configCopyGitConfig: true, configEnvironment: true,
+		configGPGForwarding: true, configGitHub: true, configLima: true, configPackages: true, configTools: true, configAgents: true, configCopyGitConfig: true, configCopyClaudeSettings: true, configEnvironment: true,
 		configEnvironmentPassthrough: true, configSetup: true,
 	}
 	if isProject {
@@ -517,6 +525,13 @@ func decodeDevelopmentConfig(content []byte, isProject bool) (sourceDevelopmentC
 		}
 		decoded.CopyGitConfig, decoded.HasCopyGitConfig = value, true
 	}
+	if node, present := values[configCopyClaudeSettings]; present {
+		value, err := decodeConfigBool(node, configCopyClaudeSettings)
+		if err != nil {
+			return sourceDevelopmentConfig{}, err
+		}
+		decoded.CopyClaudeSettings, decoded.HasCopyClaudeSettings = value, true
+	}
 	if node, present := values[configEnvironment]; present {
 		environment, err := decodeConfigEnvironment(node)
 		if err != nil {
@@ -595,6 +610,9 @@ func applyDevelopmentConfig(config DevelopmentConfig, source sourceDevelopmentCo
 	}
 	if source.HasCopyGitConfig {
 		config.CopyGitConfig = source.CopyGitConfig
+	}
+	if source.HasCopyClaudeSettings {
+		config.CopyClaudeSettings = source.CopyClaudeSettings
 	}
 	maps.Copy(config.Env, source.Env)
 	if source.HasInheritEnvironmentPassthrough && !source.InheritEnvironmentPassthrough {

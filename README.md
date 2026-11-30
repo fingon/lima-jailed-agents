@@ -200,6 +200,7 @@ packages: [git, make, ninja-build]
 tools: [prek]
 agents: [codex, claude]
 copy_git_config: true
+copy_claude_settings: true
 env:
   BUILD_MODE: development
   BUILD_COUNT: "3"
@@ -238,6 +239,7 @@ packages:
 tools: []
 agents: []
 copy_git_config: true
+copy_claude_settings: true
 env: {}
 env_passthrough: []
 setup: []
@@ -388,8 +390,17 @@ selected state root:
 | `~/.claude/CLAUDE.md` | `.claude/CLAUDE.md` |
 | `~/.config/opencode/AGENTS.md` | `.opencode/config/opencode/AGENTS.md` |
 
-Missing sources are optional. Existing destinations are replaced atomically;
-other host-agent settings and credentials are not imported.
+Missing sources are optional. Existing destinations are replaced atomically.
+
+On each preparation, LJA imports Claude Code preferences such as attribution,
+model, response language, effort, editor mode, and built-in themes into
+`<state-root>/.claude/settings.json`. Other LJA settings are preserved. Host
+hooks, plugins, custom themes, and permission prompt settings stay on the
+host. The source is `~/.claude/settings.json` or `settings.json` in the host's
+`CLAUDE_CONFIG_DIR`. Set
+`copy_claude_settings: false` in global or project LJA configuration to manage
+that file in LJA state. A missing host file leaves the destination in place.
+Other host-agent settings and credentials are not imported.
 
 Codex trust entries for the project and launch directory are maintained in the
 selected `.codex/config.toml`. Preparation also sets the top-level

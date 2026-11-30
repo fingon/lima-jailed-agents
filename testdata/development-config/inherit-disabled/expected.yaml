@@ -9,6 +9,7 @@ packages:
 tools: []
 agents: []
 copy_git_config: true
+copy_claude_settings: true
 env: {}
 env_passthrough:
   - PROJECT_TOKEN

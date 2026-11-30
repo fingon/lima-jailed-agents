@@ -186,3 +186,125 @@ func TestClaudeTrustPersistenceRejectsSymlinksAndUnsafeLockPaths(t *testing.T) {
 		assert.Assert(t, os.IsNotExist(statErr))
 	})
 }
+
+func TestClaudeSettingsRefresh(t *testing.T) {
+	const (
+		builtInTheme   = "light-ansi"
+		hostSettings   = `{"attribution":{"commit":"","pr":"","sessionUrl":false},"hooks":{},"enabledPlugins":{"host":true},"plansDirectory":"/host/plans","skipAutoPermissionPrompt":true,"skipDangerousModePermissionPrompt":true,"autoMemoryEnabled":false,"vimInsertModeRemaps":{"jj":"<Esc>"},"theme":"light-ansi"}`
+		mergedSettings = `{"attribution":{"commit":"","pr":"","sessionUrl":false},"enabledPlugins":{"guest":true},"autoMemoryEnabled":false,"vimInsertModeRemaps":{"jj":"<Esc>"},"theme":"light-ansi"}`
+		oldSettings    = `{"enabledPlugins":{"guest":true},"autoMemoryEnabled":true,"theme":"dark"}`
+	)
+	for _, test := range []struct {
+		name        string
+		customTheme bool
+		missing     bool
+		symlink     bool
+	}{
+		{name: "upsert portable settings"},
+		{name: "preserve guest theme when host theme is custom", customTheme: true},
+		{name: "preserve settings without a host file", missing: true},
+		{name: "reject symlink destination", symlink: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			host := t.TempDir()
+			state := t.TempDir()
+			_, err := EnsureAgentStateDirectories(state, claudeAgentName)
+			assert.NilError(t, err)
+			destination := filepath.Join(state, claudeStateDirectoryName, claudeSettingsFileName)
+			source := hostSettings
+			if test.customTheme {
+				source = strings.Replace(source, builtInTheme, "custom:host-theme", 1)
+			}
+			if !test.missing {
+				assert.NilError(t, os.WriteFile(filepath.Join(host, claudeSettingsFileName), []byte(source), 0o600))
+			}
+			if test.symlink {
+				target := filepath.Join(state, claudeSettingsFileName)
+				assert.NilError(t, os.WriteFile(target, []byte(oldSettings), 0o600))
+				assert.NilError(t, os.Symlink(target, destination))
+			} else {
+				assert.NilError(t, os.WriteFile(destination, []byte(oldSettings), 0o600))
+			}
+			changed, err := refreshClaudeSettings(state, map[string]string{claudeConfigEnvironment: host}, t.TempDir())
+			if test.symlink {
+				assert.ErrorContains(t, err, "symbolic link")
+			} else {
+				assert.NilError(t, err)
+			}
+			want := oldSettings
+			if !test.missing && !test.symlink {
+				want = mergedSettings
+			}
+			if test.customTheme {
+				want = strings.Replace(want, builtInTheme, "dark", 1)
+			}
+			assert.Equal(t, changed, want != oldSettings)
+			content, err := os.ReadFile(destination)
+			assert.NilError(t, err)
+			assertClaudeSettingsJSON(t, content, want)
+		})
+	}
+}
+
+func TestCopyClaudeSettingsConfiguration(t *testing.T) {
+	const disable = "copy_claude_settings: false\n"
+	const enable = "copy_claude_settings: true\n"
+	const empty = "{}"
+	for _, test := range []struct {
+		name    string
+		global  string
+		project string
+		want    bool
+	}{
+		{name: "enabled by default", global: empty, project: empty, want: true},
+		{name: "global opt-out", global: disable, project: empty},
+		{name: "project opt-out", global: enable, project: disable},
+		{name: "project opts back in", global: disable, project: enable, want: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			config := DefaultDevelopmentConfig()
+			global, err := decodeDevelopmentConfig([]byte(test.global), false)
+			assert.NilError(t, err)
+			config = applyDevelopmentConfig(config, global, "")
+			project, err := decodeDevelopmentConfig([]byte(test.project), true)
+			assert.NilError(t, err)
+			config = applyDevelopmentConfig(config, project, "")
+			assert.Equal(t, config.CopyClaudeSettings, test.want)
+			assert.Equal(t, config.AsYAML().CopyClaudeSettings, test.want)
+		})
+	}
+}
+
+func TestClaudePreparationRefreshesSettingsUnlessDisabled(t *testing.T) {
+	project, _, options := vmFixture(t, limaStatusRunning)
+	host := t.TempDir()
+	t.Setenv(claudeConfigEnvironment, host)
+	source := filepath.Join(host, claudeSettingsFileName)
+	destination := filepath.Join(project, claudeStateDirectoryName, claudeSettingsFileName)
+	const initial = `{"attribution":{"commit":"","pr":""}}`
+	const updated = `{"attribution":{"commit":"updated","pr":""}}`
+	assert.NilError(t, os.WriteFile(source, []byte(initial), 0o600))
+	options.Development.CopyClaudeSettings = true
+	preparation := AgentPreparationOptions{Project: project, SelectedAgent: claudeAgentName, Workflow: options}
+	_, err := PrepareAgents(preparation)
+	assert.NilError(t, err)
+	content, err := os.ReadFile(destination)
+	assert.NilError(t, err)
+	assertClaudeSettingsJSON(t, content, initial)
+
+	assert.NilError(t, os.WriteFile(source, []byte(updated), 0o600))
+	options.Development.CopyClaudeSettings = false
+	_, err = PrepareAgents(preparation)
+	assert.NilError(t, err)
+	content, err = os.ReadFile(destination)
+	assert.NilError(t, err)
+	assertClaudeSettingsJSON(t, content, initial)
+}
+
+func assertClaudeSettingsJSON(t *testing.T, content []byte, expected string) {
+	t.Helper()
+	var actual, want map[string]any
+	assert.NilError(t, json.Unmarshal(content, &actual))
+	assert.NilError(t, json.Unmarshal([]byte(expected), &want))
+	assert.DeepEqual(t, actual, want)
+}

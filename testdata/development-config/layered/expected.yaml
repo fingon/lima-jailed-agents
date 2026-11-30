@@ -14,6 +14,7 @@ tools: []
 agents:
   - opencode
 copy_git_config: false
+copy_claude_settings: true
 env:
   BUILD_COUNT: "2"
   BUILD_ENABLED: "true"

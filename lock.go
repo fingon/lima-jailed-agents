@@ -2,7 +2,6 @@ package lja
 
 import (
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -311,7 +310,7 @@ func AgentInstructionPaths(stateRoot, agentName string, hostEnvironment map[stri
 	return agentInstructionPaths(stateRoot, agentName, hostEnvironment)
 }
 
-func validateInstructionDestination(stateRoot, destination string) error {
+func validateAgentFileDestination(stateRoot, destination string) error {
 	canonicalState, err := canonicalProjectPath(stateRoot)
 	if err != nil {
 		return err
@@ -325,20 +324,20 @@ func validateInstructionDestination(stateRoot, destination string) error {
 		return err
 	}
 	if !within {
-		return ljaError("instruction destination leaves state root: %s", destination)
+		return ljaError("agent file destination leaves state root: %s", destination)
 	}
 	info, statErr := os.Lstat(destination)
 	if statErr != nil {
 		if os.IsNotExist(statErr) {
 			return nil
 		}
-		return ljaError("cannot inspect instruction destination %s: %w", destination, statErr)
+		return ljaError("cannot inspect agent file destination %s: %w", destination, statErr)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return ljaError("instruction destination is a symbolic link: %s", destination)
+		return ljaError("agent file destination is a symbolic link: %s", destination)
 	}
 	if !info.Mode().IsRegular() {
-		return ljaError("instruction destination is not a regular file: %s", destination)
+		return ljaError("agent file destination is not a regular file: %s", destination)
 	}
 	return nil
 }
@@ -352,68 +351,65 @@ func RefreshAgentInstructions(stateRoot, agentName string, hostEnvironment map[s
 	if err != nil {
 		return false, err
 	}
-	if err := validateInstructionDestination(canonicalState, destination); err != nil {
+	return refreshAgentFile(canonicalState, agentName, source, destination)
+}
+
+func refreshAgentFile(stateRoot, agentName, source, destination string) (bool, error) {
+	if err := validateAgentFileDestination(stateRoot, destination); err != nil {
 		return false, err
 	}
 	sourceInfo, err := os.Stat(source)
 	if err != nil {
 		if os.IsNotExist(err) {
-			slog.Debug("instruction source missing", "agent", agentName, "source", source)
+			slog.Debug("agent file source missing", "agent", agentName, "source", source)
 			return false, nil
 		}
-		return false, ljaError("cannot inspect instruction source %s: %w", source, err)
+		return false, ljaError("cannot inspect agent file source %s: %w", source, err)
 	}
 	if !sourceInfo.Mode().IsRegular() {
-		return false, ljaError("instruction source is not a regular file: %s", source)
+		return false, ljaError("agent file source is not a regular file: %s", source)
 	}
+	content, err := os.ReadFile(source)
+	if err != nil {
+		return false, ljaError("cannot read agent file source %s: %w", source, err)
+	}
+	if err := replaceAgentFile(stateRoot, destination, content); err != nil {
+		return false, err
+	}
+	slog.Debug("refreshed agent file", "agent", agentName, "source", source, "destination", destination)
+	return true, nil
+}
+
+func replaceAgentFile(stateRoot, destination string, content []byte) error {
 	parent := filepath.Dir(destination)
 	if err := ensurePrivateDirectory(parent); err != nil {
-		return false, err
+		return err
 	}
-	if err := validateInstructionDestination(canonicalState, destination); err != nil {
-		return false, err
+	if err := validateAgentFileDestination(stateRoot, destination); err != nil {
+		return err
 	}
 	temporary, err := os.CreateTemp(parent, "."+filepath.Base(destination)+".*")
 	if err != nil {
-		return false, ljaError("cannot replace instruction destination %s: %w", destination, err)
+		return ljaError("cannot replace agent file destination %s: %w", destination, err)
 	}
 	temporaryPath := temporary.Name()
 	keepTemporary := true
 	defer func() {
 		if keepTemporary {
 			if removeErr := os.Remove(temporaryPath); removeErr != nil && !os.IsNotExist(removeErr) {
-				slog.Warn("cannot remove temporary instruction file", "path", temporaryPath, "error", removeErr)
+				slog.Warn("cannot remove temporary agent file", "path", temporaryPath, "error", removeErr)
 			}
 		}
 	}()
-	sourceFile, err := os.Open(source)
-	if err != nil {
-		closeErr := temporary.Close()
-		if closeErr != nil {
-			return false, errors.Join(ljaError("cannot read instruction source %s: %w", source, err), closeErr)
-		}
-		return false, ljaError("cannot read instruction source %s: %w", source, err)
-	}
-	_, copyErr := io.Copy(temporary, sourceFile)
-	closeSourceErr := sourceFile.Close()
+	_, writeErr := temporary.Write(content)
 	syncErr := temporary.Sync()
-	closeTemporaryErr := temporary.Close()
-	if copyErr != nil || closeSourceErr != nil || syncErr != nil || closeTemporaryErr != nil {
-		return false, ljaError("cannot replace instruction destination %s: %w", destination, firstError(copyErr, closeSourceErr, syncErr, closeTemporaryErr))
+	closeErr := temporary.Close()
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
+		return ljaError("cannot replace agent file destination %s: %w", destination, err)
 	}
 	if err := os.Rename(temporaryPath, destination); err != nil {
-		return false, ljaError("cannot replace instruction destination %s: %w", destination, err)
+		return ljaError("cannot replace agent file destination %s: %w", destination, err)
 	}
 	keepTemporary = false
-	slog.Debug("refreshed instructions", "agent", agentName, "source", source, "destination", destination)
-	return true, nil
-}
-
-func firstError(errorsToCheck ...error) error {
-	for _, err := range errorsToCheck {
-		if err != nil {
-			return err
-		}
-	}
-	return errors.New("unknown error")
+	return nil
 }
