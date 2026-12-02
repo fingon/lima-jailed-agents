@@ -37,6 +37,7 @@ func TestGuestPathBootstrap(t *testing.T) {
 	assert.NilError(t, os.MkdirAll(home, 0o755))
 	assert.NilError(t, os.Mkdir(emptyPath, 0o755))
 
+	bunBin := filepath.Join(home, ".bun", "bin")
 	tests := []struct {
 		name        string
 		environment []string
@@ -45,7 +46,7 @@ func TestGuestPathBootstrap(t *testing.T) {
 		{
 			name:        "defaults",
 			environment: []string{"HOME=" + home, "PATH=" + emptyPath},
-			want:        []string{filepath.Join(home, "go", "bin"), filepath.Join(home, ".local", "bin"), emptyPath},
+			want:        []string{bunBin, filepath.Join(home, "go", "bin"), filepath.Join(home, ".local", "bin"), emptyPath},
 		},
 		{
 			name: "configured paths",
@@ -60,6 +61,7 @@ func TestGuestPathBootstrap(t *testing.T) {
 				filepath.Join(root, "gopath", "bin"),
 				filepath.Join(root, "go-bin"),
 				filepath.Join(root, "pipx-bin"),
+				bunBin,
 				filepath.Join(home, "go", "bin"),
 				filepath.Join(home, ".local", "bin"),
 				emptyPath,
@@ -74,7 +76,7 @@ func TestGuestPathBootstrap(t *testing.T) {
 				"GOBIN=" + filepath.Join(home, "go", "bin"),
 				"GOPATH=" + filepath.Join(home, "go"),
 			},
-			want: []string{filepath.Join(home, "go", "bin"), filepath.Join(home, ".local", "bin"), emptyPath},
+			want: []string{bunBin, filepath.Join(home, "go", "bin"), filepath.Join(home, ".local", "bin"), emptyPath},
 		},
 	}
 

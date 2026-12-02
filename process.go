@@ -49,6 +49,7 @@ prepend_path() {
 if [ -n "${HOME-}" ]; then
     prepend_path "$HOME/.local/bin"
     prepend_path "$HOME/go/bin"
+    prepend_path "${BUN_INSTALL:-$HOME/.bun}/bin"
 fi
 prepend_path "${PIPX_BIN_DIR-}"
 prepend_path "${GOBIN-}"

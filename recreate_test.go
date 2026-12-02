@@ -144,6 +144,9 @@ func runVMProcess() error {
 		if len(arguments) <= guestArgumentIndex {
 			return errors.New("missing fake guest command")
 		}
+		if strings.HasPrefix(arguments[guestArgumentIndex], ompAgentEnvironment+"=") {
+			guestArgumentIndex++
+		}
 		guestArguments = unwrapGuestPathArguments(arguments[guestArgumentIndex:])
 	}
 	if operation == limaListArguments {
@@ -271,6 +274,29 @@ func runVMProcess() error {
 	case deleteCommandName:
 		delete(database.VMs, name)
 	case limaShellOperation:
+		if len(guestArguments) > 0 && guestArguments[0] == ompAgentName {
+			if err := database.save(); err != nil {
+				return err
+			}
+			return vmProcessExitError{code: ompTestExitCode}
+		}
+		ompMode := os.Getenv(vmOMPModeEnv)
+		if len(guestArguments) >= 3 && guestArguments[0] == shellCommand && guestArguments[1] == shellCommandFlag {
+			switch guestArguments[2] {
+			case ompSourceInstallScript:
+				if ompMode == ompTestInstallFailure {
+					return vmProcessExitError{code: 23, message: ompTestInstallError}
+				}
+				database.LogicalTools[ompAgentName] = true
+			case ompVerifyInstallScript:
+				if ompMode == ompTestShadowed {
+					return vmProcessExitError{code: 23, message: ompTestShadowError}
+				}
+			}
+		}
+		if len(guestArguments) > 1 && guestArguments[0] == bunCommand && guestArguments[1] == updateCommandName && ompMode == ompTestUpdateFailure {
+			return vmProcessExitError{code: 23, message: ompTestUpdateError}
+		}
 		if len(guestArguments) == 3 && guestArguments[0] == pipxCommand && guestArguments[1] == installCommand && guestArguments[2] == logicalToolUV {
 			if os.Getenv(logicalToolInstallFailureEnv) == logicalToolUV {
 				if err := database.save(); err != nil {
@@ -343,11 +369,14 @@ func runVMProcess() error {
 			if _, err := fmt.Fprintln(os.Stdout, "/usr/bin/"+name); err != nil {
 				return err
 			}
-			if (name == pipxCommand && !database.PackageInstallationDone) || (name == logicalToolUV && !database.LogicalTools[logicalToolUV]) || (name == logicalToolPrek && !database.LogicalTools[logicalToolPrek]) {
+			ompMissing := !database.LogicalTools[ompAgentName] && ((name == ompAgentName && ompMode != ompTestReuse) ||
+				(name == bunCommand && ompMode == ompTestBootstrap))
+			if ompMissing || (name == pipxCommand && !database.PackageInstallationDone) ||
+				(name == logicalToolUV && !database.LogicalTools[logicalToolUV]) || (name == logicalToolPrek && !database.LogicalTools[logicalToolPrek]) {
 				if err := database.save(); err != nil {
 					return err
 				}
-				return vmProcessExitError{code: 1, message: "logical tool is not installed"}
+				return vmProcessExitError{code: 1, message: "guest command is not installed"}
 			}
 		}
 		if stage == configSetup {

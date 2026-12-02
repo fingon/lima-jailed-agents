@@ -390,6 +390,7 @@ func validateEnvironmentName(node *yaml.Node, name string, reserved map[string]b
 
 func reservedEnvironmentNames() map[string]bool {
 	return map[string]bool{
+		ompAgentEnvironment:       true,
 		codeXHomeEnvironment:      true,
 		claudeConfigEnvironment:   true,
 		claudeDisableAutoUpdater:  true,

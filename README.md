@@ -1,6 +1,6 @@
 # LJA — Lima Jailed Agents
 
-LJA runs Codex, Claude Code, and OpenCode in a persistent Lima VM dedicated to
+LJA runs Codex, Claude Code, OpenCode, and omp in a persistent Lima VM dedicated to
 one project. The project is mounted writable, so changes made by an agent are
 immediately visible on the host. Agent state is kept in an LJA-owned directory
 so credentials, sessions, and settings do not get mixed with another project's
@@ -65,6 +65,7 @@ not passed into the VM.
 lja [OPTIONS] codex [-- AGENT_ARGS...]
 lja [OPTIONS] claude [-- AGENT_ARGS...]
 lja [OPTIONS] opencode [-- AGENT_ARGS...]
+lja [OPTIONS] omp [-- AGENT_ARGS...]
 lja [OPTIONS] shell [-- SHELL_ARGS...]
 lja [OPTIONS] make [-- MAKE_ARGS...]
 lja [OPTIONS] create [--recreate]
@@ -154,6 +155,7 @@ the project. The selected state root is used consistently for all agents:
 | Codex | `<state-root>/.codex` through `CODEX_HOME` |
 | Claude Code | `<state-root>/.claude` through `CLAUDE_CONFIG_DIR` |
 | OpenCode | `<state-root>/.opencode` plus isolated XDG config/data/state/cache paths |
+| omp | `<state-root>/.omp/agent` through `PI_CODING_AGENT_DIR` |
 
 `status` only inspects and validates the VM. `stop` is a successful no-op for
 an absent or already stopped project VM. `stop --all` and `delete --all` affect
@@ -268,7 +270,7 @@ defaults, and any `--with-agent` values in stable deduplicated order.
 Recreation runs development setup once before promotion and prepares defaults
 on the replacement VM.
 
-When an agent is requested, working guest `node` and `npm` installations are
+For npm-based agents, working guest `node` and `npm` installations are
 reused. If either is absent, LJA installs native `nodejs` and `npm` dependencies
 through the selected backend and verifies both commands. Present but failing
 executables are reported. Global agent installation and update use npm's
@@ -280,6 +282,11 @@ OpenCode installs and explicit updates use the v2 npm package `@opencode/cli`.
 Existing agent executables are reused; run `lja update opencode` to request
 installation of v2 in an existing VM. Explicit OpenCode updates first uninstall
 the legacy global npm package `opencode-ai` to release its executable.
+
+omp installs the [published source package](https://github.com/can1357/oh-my-pi#install)
+with Bun in the guest. Use `lja update omp` to update it. Sign in from the omp
+session inside the guest. LJA persists default-profile settings, credentials,
+and sessions. Named profiles and machine-wide omp state stay in the guest.
 
 Only explicitly named caller variables are forwarded. Missing passthrough
 variables are errors, empty values are preserved, and values are never stored
@@ -389,6 +396,7 @@ selected state root:
 | `~/.codex/AGENTS.md` | `.codex/AGENTS.md` |
 | `~/.claude/CLAUDE.md` | `.claude/CLAUDE.md` |
 | `~/.config/opencode/AGENTS.md` | `.opencode/config/opencode/AGENTS.md` |
+| `~/.omp/agent/AGENTS.md` | `.omp/agent/AGENTS.md` |
 
 Missing sources are optional. Existing destinations are replaced atomically.
 

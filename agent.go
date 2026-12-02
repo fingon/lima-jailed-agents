@@ -11,6 +11,12 @@ import (
 )
 
 const (
+	ompAgentName                     = "omp"
+	ompPackage                       = "@oh-my-pi/pi-coding-agent"
+	ompAgentEnvironment              = "PI_CODING_AGENT_DIR"
+	ompConfigEnvironment             = "PI_CONFIG_DIR"
+	ompStateDirectoryName            = ".omp"
+	ompProfileDirectoryName          = "agent"
 	codexAgentName                   = "codex"
 	claudeAgentName                  = "claude"
 	openCodeAgentName                = "opencode"
@@ -59,6 +65,7 @@ var agentStateEnvironmentNames = []string{
 	xdgStateHomeEnv,
 	xdgCacheHomeEnv,
 	openCodeConfigContentEnvironment,
+	ompAgentEnvironment,
 }
 
 type AgentSpec struct {
@@ -76,8 +83,10 @@ func AgentSpecByName(name string) (AgentSpec, error) {
 		return AgentSpec{Name: name, Package: "@anthropic-ai/claude-code", Executable: claudeAgentName, PermissionFlag: claudePermissionFlag}, nil
 	case openCodeAgentName:
 		return AgentSpec{Name: name, Package: "@opencode/cli", Executable: openCodeAgentName}, nil
+	case ompAgentName:
+		return AgentSpec{Name: name, Package: ompPackage, Executable: ompAgentName}, nil
 	default:
-		return AgentSpec{}, ljaError("unknown agent %s; expected one of codex, claude, opencode", name)
+		return AgentSpec{}, ljaError("unknown agent %s; expected one of %s", name, strings.Join(AgentNames(), ", "))
 	}
 }
 
@@ -86,7 +95,7 @@ func agentSpec(name string) (AgentSpec, error) {
 }
 
 func AgentNames() []string {
-	return []string{codexAgentName, claudeAgentName, openCodeAgentName}
+	return []string{codexAgentName, claudeAgentName, openCodeAgentName, ompAgentName}
 }
 
 func normalizeAgentNames(selected string, additional []string) ([]string, error) {
@@ -389,6 +398,9 @@ func installAgentLocked(options agentInstallationOptions) (string, error) {
 		slog.Debug("reusing installed agent", "agent", options.agent.Name, "vm", options.vmName)
 		return executablePath, nil
 	}
+	if options.agent.Name == ompAgentName {
+		return options.installOMP()
+	}
 	if err := ensureNodeRuntime(options.project, options.vmName, options.limactlCommand, options.contexts...); err != nil {
 		return "", err
 	}
@@ -623,6 +635,8 @@ func orderedAgentEnvironment(stateRoot, agentName string) ([][2]string, error) {
 		order = []string{codeXHomeEnvironment}
 	case claudeAgentName:
 		order = []string{claudeConfigEnvironment, claudeDisableAutoUpdater}
+	case ompAgentName:
+		order = []string{ompAgentEnvironment}
 	default:
 		order = []string{openCodeConfigEnvironment, xdgConfigHomeEnv, xdgDataHomeEnv, xdgStateHomeEnv, xdgCacheHomeEnv}
 	}

@@ -31,20 +31,21 @@ type lifecycleCommand struct {
 }
 
 type updateCommand struct {
-	Agent string `arg:"" enum:"codex,claude,opencode" help:"agent to update"`
+	Agent string `arg:"" enum:"codex,claude,opencode,omp" help:"agent to update"`
 }
 
 type CLI struct {
 	Recreate     bool     `help:"replace the VM after preparing a new one (create, shell, make, agents, update)" name:"recreate"`
 	Project      string   `help:"select an exact project directory" name:"project" placeholder:"PATH" short:""`
 	Verbose      bool     `help:"enable verbose diagnostic logging" name:"verbose" short:"v"`
-	WithAgent    []string `enum:"codex,claude,opencode" help:"prepare an additional agent for an agent launch" name:"with-agent" sep:"none"`
+	WithAgent    []string `enum:"codex,claude,opencode,omp" help:"prepare an additional agent for an agent launch" name:"with-agent" sep:"none"`
 	StateDir     *string  `help:"shared agent state root" name:"state-dir" placeholder:"PATH" xor:"storage"`
 	ProjectState bool     `help:"keep agent state in the project" name:"project-state" xor:"storage"`
 
 	Codex    passthroughCommand `cmd:"" help:"launch codex" optional:""`
 	Claude   passthroughCommand `cmd:"" help:"launch claude" optional:""`
 	Opencode passthroughCommand `cmd:"" help:"launch opencode" name:"opencode" optional:""`
+	OMP      passthroughCommand `cmd:"" help:"launch omp" name:"omp" optional:""`
 	Shell    passthroughCommand `cmd:"" help:"open a shell in the project VM" optional:""`
 	Make     passthroughCommand `cmd:"" help:"run make in the project VM" optional:""`
 	Create   struct{}           `cmd:"" help:"prepare the project VM only if absent" optional:""`
@@ -94,7 +95,7 @@ func requestedAgents(cli *CLI, command string) ([]string, error) {
 
 func isAgentCommand(command string) bool {
 	switch command {
-	case codexAgentName, claudeAgentName, openCodeAgentName:
+	case codexAgentName, claudeAgentName, openCodeAgentName, ompAgentName:
 		return true
 	default:
 		return false
@@ -210,7 +211,7 @@ func runCommand(cli *CLI, command, project, workingDirectory string) (int, error
 			return 0, ljaError("cannot report update: %w", err)
 		}
 		return 0, nil
-	case codexAgentName, claudeAgentName, openCodeAgentName:
+	case codexAgentName, claudeAgentName, openCodeAgentName, ompAgentName:
 		arguments := []string{}
 		switch command {
 		case codexAgentName:
@@ -219,6 +220,8 @@ func runCommand(cli *CLI, command, project, workingDirectory string) (int, error
 			arguments = forwardedArguments(cli.Claude.Arguments)
 		case openCodeAgentName:
 			arguments = forwardedArguments(cli.Opencode.Arguments)
+		case ompAgentName:
+			arguments = forwardedArguments(cli.OMP.Arguments)
 		}
 		code, runErr := RunAgent(project, AgentRunOptions{
 			AgentName:        command,

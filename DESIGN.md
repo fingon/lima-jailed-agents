@@ -400,13 +400,13 @@ uppercase letters and underscores; options, paths, URLs, globs, and dependency
 expressions are rejected. Git and GPG dependencies are mapped to `git` plus
 `gnupg` or `gnupg2`, and forwarding verifies `gpg` and `gpgconf` before setup.
 
-When an agent is requested, LJA first probes `node` and `npm` as runnable
+For npm-based agents, LJA first probes `node` and `npm` as runnable
 guest executables. Working installations are reused. If either executable is
 absent, LJA installs the backend-owned native `nodejs` and `npm` dependencies
 and verifies both commands afterward. A present but failing executable is
 reported as an error; it is not replaced.
 
-Agent packages are installed or updated with strict npm engine checking:
+npm-based agents are installed or updated with strict engine checking:
 
 ```text
 sudo npm install --engine-strict -g PACKAGE
@@ -428,6 +428,7 @@ Removal failures stop the update and are reported. The built-in mappings are:
 | --- | --- | --- | --- |
 | Codex | `@openai/codex` | `codex` | `--dangerously-bypass-approvals-and-sandbox` |
 | Claude Code | `@anthropic-ai/claude-code` | `claude` | `--dangerously-skip-permissions` |
+| omp | `@oh-my-pi/pi-coding-agent` via Bun | `omp` | Native omp behavior |
 | OpenCode v2 | `@opencode/cli` | `opencode` | `OPENCODE_CONFIG_CONTENT={"permission":"allow"}` |
 
 Login commands are forwarded without permission defaults. Explicit native
@@ -444,6 +445,16 @@ restores only its own state environment and permission behavior, so an agent
 can invoke another by its ordinary guest executable name. Agent launches
 combine the selected agent, configured defaults, and `--with-agent` values in
 stable deduplicated order.
+
+omp installation runs the upstream installer with `--source` as the guest user
+under the VM lock. The guest package backend provides curl and, when Bun is
+missing, unzip. The guest PATH bootstrap includes the Bun user bin directory.
+An explicit update asks Bun for the latest release of the package. Preparation
+verifies the Bun launcher wins PATH resolution and can report its version.
+
+LJA sets `PI_CODING_AGENT_DIR` to `<state>/.omp/agent` for direct launches and
+wrappers. The default profile's settings, credentials, and sessions survive VM
+replacement. Named profiles and machine-wide omp state stay in the guest.
 
 ## Fedora guests and native dependencies
 
@@ -542,7 +553,7 @@ error, not permission to silently replace a custom runtime. Automatic Snap
 installation and fallback are not used; pre-existing Snap installations are
 not uninstalled.
 
-Agent packages are installed globally through npm. Install and update enforce
+npm-based agents are installed globally. Install and update enforce
 declared engine requirements with
 `sudo npm install --engine-strict -g PACKAGE`. Incompatibility errors report
 the runtime versions and suggest selecting a newer template or provisioning a
@@ -557,6 +568,7 @@ required after installation. Existing-agent reuse remains unchanged.
 Instruction synchronization is one-way and atomic. Optional host sources are:
 
 ```text
+~/.omp/agent/AGENTS.md   -> <state>/.omp/agent/AGENTS.md
 ~/.codex/AGENTS.md       -> <state>/.codex/AGENTS.md
 ~/.claude/CLAUDE.md      -> <state>/.claude/CLAUDE.md
 ~/.config/opencode/AGENTS.md -> <state>/.opencode/config/opencode/AGENTS.md

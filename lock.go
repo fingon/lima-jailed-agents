@@ -170,6 +170,9 @@ func agentStateEnvironment(stateRoot, agentName string) (map[string]string, erro
 			claudeDisableAutoUpdater: claudeDisableAutoUpdaterValue,
 		}, nil
 	}
+	if agentName == ompAgentName {
+		return map[string]string{ompAgentEnvironment: ompAgentDirectory(canonicalState)}, nil
+	}
 	stateDirectory := filepath.Join(canonicalState, openCodeStateDirectoryName)
 	environment := map[string]string{openCodeConfigEnvironment: stateDirectory}
 	for _, entry := range []struct {
@@ -203,6 +206,9 @@ func agentStateDirectories(stateRoot, agentName string) ([]string, error) {
 	}
 	if agentName == claudeAgentName {
 		return []string{filepath.Join(canonicalState, claudeStateDirectoryName)}, nil
+	}
+	if agentName == ompAgentName {
+		return []string{filepath.Join(canonicalState, ompStateDirectoryName), ompAgentDirectory(canonicalState)}, nil
 	}
 	stateDirectory := filepath.Join(canonicalState, openCodeStateDirectoryName)
 	directories := []string{stateDirectory}
@@ -286,6 +292,17 @@ func agentInstructionPaths(stateRoot, agentName string, hostEnvironment map[stri
 			return "", "", resolveErr
 		}
 		return filepath.Join(sourceDirectory, claudeInstructionFileName), filepath.Join(canonicalState, claudeStateDirectoryName, claudeInstructionFileName), nil
+	}
+	if agentName == ompAgentName {
+		configDirectory := hostEnvironment[ompConfigEnvironment]
+		if configDirectory == "" {
+			configDirectory = ompStateDirectoryName
+		}
+		sourceDirectory, resolveErr := configuredHostDirectory(hostEnvironment, ompAgentEnvironment, filepath.Join(home, configDirectory, ompProfileDirectoryName))
+		if resolveErr != nil {
+			return "", "", resolveErr
+		}
+		return filepath.Join(sourceDirectory, agentInstructionFileName), filepath.Join(ompAgentDirectory(canonicalState), agentInstructionFileName), nil
 	}
 	configHome := filepath.Join(home, ".config")
 	if _, present := hostEnvironment[xdgConfigHomeEnv]; present {
