@@ -61,6 +61,94 @@ func TestOMPInstallation(t *testing.T) {
 	}
 }
 
+func TestOMPLanguageToolsAreOptIn(t *testing.T) {
+	tests := []struct {
+		name         string
+		tools        []string
+		want         map[string]bool
+		wantPackages bool
+		repeat       bool
+	}{
+		{name: "none", tools: []string{}, want: map[string]bool{}},
+		{name: "gopls", tools: []string{logicalToolGopls}, want: map[string]bool{goCommand: true, logicalToolGopls: true}, wantPackages: true},
+		{name: "ty", tools: []string{logicalToolTy}, want: map[string]bool{logicalToolUV: true, logicalToolTy: true}, wantPackages: true},
+		{name: "ruff", tools: []string{logicalToolRuff}, want: map[string]bool{logicalToolUV: true, logicalToolRuff: true}, wantPackages: true},
+		{
+			name:         "all",
+			tools:        []string{logicalToolGopls, logicalToolTy, logicalToolRuff},
+			want:         map[string]bool{goCommand: true, logicalToolGopls: true, logicalToolUV: true, logicalToolTy: true, logicalToolRuff: true},
+			wantPackages: true,
+			repeat:       true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			project, _, options := vmFixture(t, limaStatusRunning)
+			t.Setenv(vmOMPModeEnv, ompTestReuse)
+			config := DevelopmentConfig{
+				Packages:      []string{},
+				Tools:         test.tools,
+				CopyGitConfig: false,
+				Setup:         []SetupCommand{},
+			}
+			options.Development = &config
+			run := func() (int, vmDatabase) {
+				code, err := RunAgent(project, AgentRunOptions{
+					AgentName:        ompAgentName,
+					WorkingDirectory: project,
+					Workflow:         options,
+				})
+				assert.NilError(t, err)
+				database, readErr := readVMDatabase()
+				assert.NilError(t, readErr)
+				return code, database
+			}
+			countInstallations := func(database vmDatabase) (int, int, int) {
+				packageInstallations := 0
+				toolInstallations := 0
+				uvInstallations := 0
+				for _, operation := range database.Operations {
+					if len(operation) < 5 {
+						continue
+					}
+					guestArguments := unwrapGuestPathArguments(operation[4:])
+					if isPackageInstallationCommand(operation[4:]) {
+						packageInstallations++
+					}
+					if len(guestArguments) == 3 && guestArguments[0] == pipxCommand && guestArguments[1] == installCommand && guestArguments[2] == logicalToolUV {
+						toolInstallations++
+						uvInstallations++
+					}
+					if (len(guestArguments) == 3 && guestArguments[0] == goCommand && guestArguments[1] == installCommand && guestArguments[2] == goplsInstallTargetFixture) ||
+						(len(guestArguments) == 4 && guestArguments[0] == logicalToolUV && guestArguments[1] == toolSubcommand && guestArguments[2] == installCommand && (guestArguments[3] == logicalToolTy || guestArguments[3] == logicalToolRuff)) {
+						toolInstallations++
+					}
+				}
+				return packageInstallations, toolInstallations, uvInstallations
+			}
+
+			code, database := run()
+			assert.Equal(t, code, ompTestExitCode)
+			for _, name := range []string{goCommand, logicalToolUV, logicalToolPrek, logicalToolGopls, logicalToolTy, logicalToolRuff} {
+				assert.Equal(t, database.LogicalTools[name], test.want[name])
+			}
+			assert.Equal(t, database.PackageInstallationDone, test.wantPackages)
+			beforePackages, beforeTools, beforeUV := countInstallations(database)
+			if test.repeat {
+				assert.Equal(t, beforePackages, 1)
+				assert.Equal(t, beforeTools, 4)
+				assert.Equal(t, beforeUV, 1)
+				code, database = run()
+				assert.Equal(t, code, ompTestExitCode)
+				afterPackages, afterTools, afterUV := countInstallations(database)
+				assert.Equal(t, afterPackages, beforePackages)
+				assert.Equal(t, afterTools, beforeTools)
+				assert.Equal(t, afterUV, beforeUV)
+			}
+		})
+	}
+}
+
 func TestOMPCLIAndState(t *testing.T) {
 	cli := CLI{}
 	parser, err := newParser(&cli)

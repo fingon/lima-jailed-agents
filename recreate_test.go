@@ -44,6 +44,7 @@ const (
 	implicitGitTestName                   = "implicit Git"
 	multiplePackageInstallScript          = "sudo apt-get update && sudo apt-get install -y 'make' 'ninja-build'"
 	nodePackagesFixture                   = "[nodejs, npm]"
+	goplsInstallTargetFixture             = "golang.org/x/tools/gopls@latest"
 )
 
 type testMount struct {
@@ -315,6 +316,24 @@ func runVMProcess() error {
 			}
 			database.LogicalTools[logicalToolPrek] = true
 		}
+		if len(guestArguments) == 3 && guestArguments[0] == goCommand && guestArguments[1] == installCommand && guestArguments[2] == goplsInstallTargetFixture && database.LogicalTools[goCommand] {
+			if os.Getenv(logicalToolInstallFailureEnv) == logicalToolGopls {
+				if err := database.save(); err != nil {
+					return err
+				}
+				return vmProcessExitError{code: 23, message: logicalToolInstallationFailureMessage}
+			}
+			database.LogicalTools[logicalToolGopls] = true
+		}
+		if len(guestArguments) == 4 && guestArguments[0] == logicalToolUV && guestArguments[1] == toolSubcommand && guestArguments[2] == installCommand && (guestArguments[3] == logicalToolTy || guestArguments[3] == logicalToolRuff) && database.LogicalTools[logicalToolUV] {
+			if os.Getenv(logicalToolInstallFailureEnv) == guestArguments[3] {
+				if err := database.save(); err != nil {
+					return err
+				}
+				return vmProcessExitError{code: 23, message: logicalToolInstallationFailureMessage}
+			}
+			database.LogicalTools[guestArguments[3]] = true
+		}
 		if len(guestArguments) >= 3 && guestArguments[0] == sudoCommand && guestArguments[1] == npmCommand && guestArguments[2] == npmUninstallCommand && os.Getenv(vmAgentRemovalFailureEnv) == "1" {
 			return vmProcessExitError{code: 23, message: "legacy package removal failed"}
 		}
@@ -337,6 +356,16 @@ func runVMProcess() error {
 				return vmProcessExitError{code: 23, message: nodeRuntimeFailureMessage}
 			}
 			if _, err := fmt.Fprintln(os.Stdout, "v22.0.0"); err != nil {
+				return err
+			}
+		}
+		if len(guestArguments) == 2 && guestArguments[1] == versionSubcommand && (guestArguments[0] == goCommand || guestArguments[0] == logicalToolGopls) {
+			if _, err := fmt.Fprintln(os.Stdout, logicalToolVersionOutput); err != nil {
+				return err
+			}
+		}
+		if len(guestArguments) == 2 && guestArguments[1] == versionFlag && (guestArguments[0] == logicalToolTy || guestArguments[0] == logicalToolRuff) {
+			if _, err := fmt.Fprintln(os.Stdout, logicalToolVersionOutput); err != nil {
 				return err
 			}
 		}
@@ -364,6 +393,9 @@ func runVMProcess() error {
 		}
 		if isPackageInstallationCommand(guestArguments) && os.Getenv(vmPackageInstallNoopEnv) != "1" {
 			database.PackageInstallationDone = true
+			if len(guestArguments) >= 4 && strings.Contains(guestArguments[3], "'golang-go'") {
+				database.LogicalTools[goCommand] = true
+			}
 		}
 		if len(arguments) >= 3 && arguments[len(arguments)-3] == guestCommandProbe {
 			if _, err := fmt.Fprintln(os.Stdout, "/usr/bin/"+name); err != nil {
@@ -372,7 +404,9 @@ func runVMProcess() error {
 			ompMissing := !database.LogicalTools[ompAgentName] && ((name == ompAgentName && ompMode != ompTestReuse) ||
 				(name == bunCommand && ompMode == ompTestBootstrap))
 			if ompMissing || (name == pipxCommand && !database.PackageInstallationDone) ||
-				(name == logicalToolUV && !database.LogicalTools[logicalToolUV]) || (name == logicalToolPrek && !database.LogicalTools[logicalToolPrek]) {
+				(name == logicalToolUV && !database.LogicalTools[logicalToolUV]) || (name == logicalToolPrek && !database.LogicalTools[logicalToolPrek]) ||
+				(name == goCommand && !database.LogicalTools[goCommand]) || (name == logicalToolGopls && !database.LogicalTools[logicalToolGopls]) ||
+				(name == logicalToolTy && !database.LogicalTools[logicalToolTy]) || (name == logicalToolRuff && !database.LogicalTools[logicalToolRuff]) {
 				if err := database.save(); err != nil {
 					return err
 				}
@@ -442,6 +476,8 @@ func vmFixture(t *testing.T, status string) (string, string, WorkflowOptions) {
 }
 
 func TestEffectiveDevelopmentPackages(t *testing.T) {
+	backend, err := packageBackendForOSRelease(guestOSRelease{ID: ubuntuOSID})
+	assert.NilError(t, err)
 	for _, test := range []struct {
 		name          string
 		packages      []string
@@ -454,7 +490,7 @@ func TestEffectiveDevelopmentPackages(t *testing.T) {
 		{name: "empty without Git copy", copyGitConfig: false, want: []string{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			packages, err := effectiveDevelopmentPackages(DevelopmentConfig{
+			packages, err := backend.developmentPackageNames(DevelopmentConfig{
 				Packages:      test.packages,
 				CopyGitConfig: test.copyGitConfig,
 			})

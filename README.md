@@ -248,15 +248,16 @@ setup: []
 ```
 
 `packages`, `tools`, and `agents` replace the inherited lists and are
-deduplicated. Logical tools currently support `uv` and `prek`; selecting
-`prek` automatically prepares the native `pipx` prerequisite and `uv` before
-installing `prek`. An explicit empty list clears inherited selections. The
-project `agents` list therefore controls which agents are installed by
+deduplicated. Logical tools support `uv`, `prek`, `gopls`, `ty`, and `ruff`;
+selecting `prek` automatically prepares the native `pipx` prerequisite and `uv`
+before installing `prek`. An explicit empty list clears inherited selections.
+The project `agents` list therefore controls which agents are installed by
 default. `env` is merged by name, with the project taking precedence. Setup
-commands and passthrough names append to the global values unless a project sets `inherit_setup` or
-`inherit_env_passthrough` to `false`. Commands run from the project root in
-separate `sh -eu -c` guest processes and may use guest `sudo`. They run for
-`shell`, agent launches, `update`, and VM creation; they must be idempotent.
+commands and passthrough names append to the global values unless a project sets
+`inherit_setup` or `inherit_env_passthrough` to `false`. Commands run from the
+project root in separate `sh -eu -c` guest processes and may use guest `sudo`.
+They run for `shell`, agent launches, `update`, and VM creation; they must be
+idempotent.
 When packages are needed, LJA selects an Ubuntu/Debian or Fedora backend from
 guest `/etc/os-release`, checks missing dependencies, installs them in one
 backend-specific batch, and verifies them again. Unsupported distributions,
@@ -287,6 +288,24 @@ omp installs the [published source package](https://github.com/can1357/oh-my-pi#
 with Bun in the guest. Use `lja update omp` to update it. Sign in from the omp
 session inside the guest. LJA persists default-profile settings, credentials,
 and sessions. Named profiles and machine-wide omp state stay in the guest.
+
+In the project's `.lja.yaml`, add the desired subset:
+
+```yaml
+tools: [gopls, ty, ruff]
+```
+
+`gopls` provides Go language-server support, `ty` provides Python language
+server actions, and `ruff` is an independently selectable Python linter and
+formatter. Any subset is valid; the project `tools` list replaces an inherited
+list, and installing or launching omp does not install these tools by itself.
+On the next `lja omp` launch, LJA prepares the selected tools without recreating
+the VM. Clearing `tools` stops requesting installation but does not uninstall
+binaries already present in the VM. Launch omp from a directory with matching
+workspace markers, such as `go.mod` or `pyproject.toml`, so omp can detect the
+servers; see omp's [LSP configuration guide](https://github.com/can1357/oh-my-pi/blob/main/docs/lsp-config.md).
+The Python tools here support omp's per-file LSP actions; omp's separate
+workspace-wide diagnostics command currently invokes `pyright`.
 
 Only explicitly named caller variables are forwarded. Missing passthrough
 variables are errors, empty values are preserved, and values are never stored

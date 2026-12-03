@@ -161,6 +161,13 @@ func TestDevelopmentConfigurationTools(t *testing.T) {
 	assert.DeepEqual(t, config.Tools, []string{})
 }
 
+func TestDevelopmentConfigurationToolsIncludeLanguageServers(t *testing.T) {
+	requested, err := decodeDevelopmentConfig([]byte("tools: [gopls, ty, ruff, ty]\n"), true)
+	assert.NilError(t, err)
+	config := applyDevelopmentConfig(DefaultDevelopmentConfig(), requested, "project")
+	assert.DeepEqual(t, config.Tools, []string{logicalToolGopls, logicalToolTy, logicalToolRuff})
+}
+
 func TestDevelopmentConfigurationRejectsUnknownTools(t *testing.T) {
 	err := ValidateDevelopmentConfig([]byte("tools: [unknown]\n"), true)
 	assert.ErrorContains(t, err, "invalid tool")

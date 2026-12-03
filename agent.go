@@ -30,6 +30,7 @@ const (
 	claudeInstructionFileName        = "CLAUDE.md"
 	agentWrapperRoot                 = "/tmp/lja"
 	nodeCommand                      = "node"
+	goCommand                        = "go"
 	sudoCommand                      = "sudo"
 	npmCommand                       = "npm"
 	installCommand                   = "install"
@@ -250,12 +251,13 @@ func effectiveAgentNames(selectedAgent string, withAgents []string, config *Deve
 	return normalizeAgentNames(selectedAgent, additional)
 }
 
-func effectiveDevelopmentPackages(config DevelopmentConfig) ([]string, error) {
-	return (guestPackageBackend{gitPackage: gitCommand, ghPackage: ghCommand, gpgPackage: gpgPackage}).developmentPackageNames(config)
+type guestVersionCommand struct {
+	executable      string
+	versionArgument string
 }
 
-func guestExecutableVersion(project, vmName, executable string, options processOptions) (string, string, error) {
-	executablePath, err := guestExecutablePath(project, vmName, executable, options)
+func guestExecutableVersion(project, vmName string, command guestVersionCommand, options processOptions) (string, string, error) {
+	executablePath, err := guestExecutablePath(project, vmName, command.executable, options)
 	if err != nil {
 		return "", "", err
 	}
@@ -264,37 +266,37 @@ func guestExecutableVersion(project, vmName, executable string, options processO
 	}
 	options.captureOutput = true
 	options.check = false
-	result, err := runGuest(project, vmName, []string{executable, versionFlag}, guestExecution(options, nil))
+	result, err := runGuest(project, vmName, []string{command.executable, command.versionArgument}, guestExecution(options, nil))
 	if err != nil {
-		return "", "", ljaError("cannot run guest executable %s in VM %s: %w", executable, vmName, err)
+		return "", "", ljaError("cannot run guest executable %s in VM %s: %w", command.executable, vmName, err)
 	}
 	if result.ExitCode != 0 {
 		if connectionErr := verifyGuestConnection(project, vmName, options); connectionErr != nil {
-			return "", "", ljaError("guest executable %s is present but failed in VM %s: %w", executable, vmName, connectionErr)
+			return "", "", ljaError("guest executable %s is present but failed in VM %s: %w", command.executable, vmName, connectionErr)
 		}
 		detail := processOutput(result)
 		if detail != "" {
-			return "", "", ljaError("guest executable %s is present but failed in VM %s: exit status %d: %s", executable, vmName, result.ExitCode, detail)
+			return "", "", ljaError("guest executable %s is present but failed in VM %s: exit status %d: %s", command.executable, vmName, result.ExitCode, detail)
 		}
-		return "", "", ljaError("guest executable %s is present but failed in VM %s: exit status %d", executable, vmName, result.ExitCode)
+		return "", "", ljaError("guest executable %s is present but failed in VM %s: exit status %d", command.executable, vmName, result.ExitCode)
 	}
 	version := strings.TrimSpace(string(result.Stdout))
 	if version == "" {
-		return "", "", ljaError("guest executable %s in VM %s returned no version", executable, vmName)
+		return "", "", ljaError("guest executable %s in VM %s returned no version", command.executable, vmName)
 	}
 	if strings.IndexByte(version, 0) >= 0 || strings.ContainsAny(version, "\r\n") {
-		return "", "", ljaError("guest executable %s in VM %s returned an invalid version", executable, vmName)
+		return "", "", ljaError("guest executable %s in VM %s returned an invalid version", command.executable, vmName)
 	}
 	return executablePath, version, nil
 }
 
 func nodeRuntimeDescription(project, vmName, limactlCommand string, contexts ...context.Context) (string, error) {
 	options := defaultProcessOptions(limactlCommand, contexts...)
-	_, nodeVersion, err := guestExecutableVersion(project, vmName, nodeCommand, options)
+	_, nodeVersion, err := guestExecutableVersion(project, vmName, guestVersionCommand{executable: nodeCommand, versionArgument: versionFlag}, options)
 	if err != nil {
 		return "", err
 	}
-	_, npmVersion, err := guestExecutableVersion(project, vmName, npmCommand, options)
+	_, npmVersion, err := guestExecutableVersion(project, vmName, guestVersionCommand{executable: npmCommand, versionArgument: versionFlag}, options)
 	if err != nil {
 		return "", err
 	}
@@ -303,11 +305,11 @@ func nodeRuntimeDescription(project, vmName, limactlCommand string, contexts ...
 
 func ensureNodeRuntime(project, vmName, limactlCommand string, contexts ...context.Context) error {
 	guestOptions := defaultProcessOptions(limactlCommand, contexts...)
-	nodePath, _, err := guestExecutableVersion(project, vmName, nodeCommand, guestOptions)
+	nodePath, _, err := guestExecutableVersion(project, vmName, guestVersionCommand{executable: nodeCommand, versionArgument: versionFlag}, guestOptions)
 	if err != nil {
 		return err
 	}
-	npmPath, _, err := guestExecutableVersion(project, vmName, npmCommand, guestOptions)
+	npmPath, _, err := guestExecutableVersion(project, vmName, guestVersionCommand{executable: npmCommand, versionArgument: versionFlag}, guestOptions)
 	if err != nil {
 		return err
 	}
@@ -333,7 +335,7 @@ func ensureNodeRuntime(project, vmName, limactlCommand string, contexts ...conte
 		return err
 	}
 	for _, executable := range []string{nodeCommand, npmCommand} {
-		path, _, probeErr := guestExecutableVersion(project, vmName, executable, guestOptions)
+		path, _, probeErr := guestExecutableVersion(project, vmName, guestVersionCommand{executable: executable, versionArgument: versionFlag}, guestOptions)
 		if probeErr != nil {
 			return probeErr
 		}

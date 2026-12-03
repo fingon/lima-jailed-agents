@@ -19,6 +19,9 @@ const (
 	ubuntuTestName               = "Ubuntu"
 	debianTestName               = "Debian"
 	logicalToolPipxInstallScript = "sudo apt-get update && sudo apt-get install -y 'pipx'"
+	aptGoPackageFixture          = "golang-go"
+	dnfGoPackageFixture          = "golang"
+	aptGoPipxInstallFixture      = "sudo apt-get update && sudo apt-get install -y 'golang-go' 'pipx'"
 	ubuntuInstallMakeGCC         = "sudo apt-get update && sudo apt-get install -y 'make' 'gcc'"
 	packageQueryFailureError     = "package database query failed"
 	guestConnectionFailureError  = "cannot connect to guest VM"
@@ -127,13 +130,33 @@ func TestPackageBackendSelection(t *testing.T) {
 
 func TestLogicalToolNativeDependenciesUseGuestBackends(t *testing.T) {
 	for _, test := range []struct {
-		name        string
-		id          string
-		wantInstall []string
+		name              string
+		id                string
+		wantInstall       []string
+		wantMixedPackages []string
+		wantMixedInstall  []string
 	}{
-		{name: ubuntuTestName, id: ubuntuOSID, wantInstall: []string{shellCommand, shellStrictFlag, shellCommandFlag, logicalToolPipxInstallScript}},
-		{name: debianTestName, id: debianOSID, wantInstall: []string{shellCommand, shellStrictFlag, shellCommandFlag, logicalToolPipxInstallScript}},
-		{name: "Fedora", id: fedoraPackageBackend, wantInstall: []string{sudoCommand, dnfCommand, installCommand, "-y", pipxCommand}},
+		{
+			name:              ubuntuTestName,
+			id:                ubuntuOSID,
+			wantInstall:       []string{shellCommand, shellStrictFlag, shellCommandFlag, logicalToolPipxInstallScript},
+			wantMixedPackages: []string{aptGoPackageFixture, pipxCommand},
+			wantMixedInstall:  []string{shellCommand, shellStrictFlag, shellCommandFlag, aptGoPipxInstallFixture},
+		},
+		{
+			name:              debianTestName,
+			id:                debianOSID,
+			wantInstall:       []string{shellCommand, shellStrictFlag, shellCommandFlag, logicalToolPipxInstallScript},
+			wantMixedPackages: []string{aptGoPackageFixture, pipxCommand},
+			wantMixedInstall:  []string{shellCommand, shellStrictFlag, shellCommandFlag, aptGoPipxInstallFixture},
+		},
+		{
+			name:              "Fedora",
+			id:                fedoraPackageBackend,
+			wantInstall:       []string{sudoCommand, dnfCommand, installCommand, "-y", pipxCommand},
+			wantMixedPackages: []string{dnfGoPackageFixture, pipxCommand},
+			wantMixedInstall:  []string{sudoCommand, dnfCommand, installCommand, "-y", dnfGoPackageFixture, pipxCommand},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			backend, err := packageBackendForOSRelease(guestOSRelease{ID: test.id})
@@ -142,6 +165,20 @@ func TestLogicalToolNativeDependenciesUseGuestBackends(t *testing.T) {
 			assert.NilError(t, err)
 			assert.DeepEqual(t, packages, []string{pipxCommand})
 			assert.DeepEqual(t, backend.installArguments(packages), test.wantInstall)
+
+			packages, err = backend.developmentPackageNames(DevelopmentConfig{
+				Tools: []string{logicalToolGopls, logicalToolTy, logicalToolRuff},
+			})
+			assert.NilError(t, err)
+			assert.DeepEqual(t, packages, test.wantMixedPackages)
+			assert.DeepEqual(t, backend.installArguments(packages), test.wantMixedInstall)
+
+			packages, err = backend.developmentPackageNames(DevelopmentConfig{
+				Packages: []string{backend.goPackage},
+				Tools:    []string{logicalToolGopls, logicalToolTy, logicalToolRuff},
+			})
+			assert.NilError(t, err)
+			assert.DeepEqual(t, packages, test.wantMixedPackages)
 		})
 	}
 }

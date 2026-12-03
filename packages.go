@@ -39,6 +39,7 @@ type guestPackageBackend struct {
 	gitPackage     string
 	ghPackage      string
 	gpgPackage     string
+	goPackage      string
 	nodePackages   []string
 }
 
@@ -116,6 +117,7 @@ func packageBackendForOSRelease(osRelease guestOSRelease) (guestPackageBackend, 
 			gitPackage:     gitCommand,
 			ghPackage:      ghCommand,
 			gpgPackage:     gpgPackage,
+			goPackage:      "golang-go",
 			nodePackages:   []string{nodePackageName, npmCommand},
 		}, nil
 	case "fedora":
@@ -127,6 +129,7 @@ func packageBackendForOSRelease(osRelease guestOSRelease) (guestPackageBackend, 
 			gitPackage:     gitCommand,
 			ghPackage:      ghCommand,
 			gpgPackage:     fedoraGPGPackage,
+			goPackage:      "golang",
 			nodePackages:   []string{nodePackageName, npmCommand},
 		}, nil
 	default:
@@ -291,7 +294,13 @@ func (backend guestPackageBackend) developmentPackageNames(config DevelopmentCon
 		return nil, err
 	}
 	packages := append([]string{}, config.Packages...)
-	packages = append(packages, toolPlan.nativePackages...)
+	for _, packageName := range toolPlan.nativePackages {
+		if packageName == goCommand {
+			packages = append(packages, backend.goPackage)
+			continue
+		}
+		packages = append(packages, packageName)
+	}
 	if config.GPGForwarding {
 		packages = append(packages, backend.gpgPackage)
 	}

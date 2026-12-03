@@ -47,6 +47,8 @@ const (
 )
 
 func TestGPGConfiguration(t *testing.T) {
+	backend, err := packageBackendForOSRelease(guestOSRelease{ID: ubuntuOSID})
+	assert.NilError(t, err)
 	for _, test := range []struct {
 		name, global, project string
 		want                  bool
@@ -66,7 +68,7 @@ func TestGPGConfiguration(t *testing.T) {
 			assert.Equal(t, config.GPGForwarding, test.want)
 			assert.Equal(t, config.clone().GPGForwarding, test.want)
 			assert.Equal(t, config.AsYAML().GPGForwarding, test.want)
-			packages, err := effectiveDevelopmentPackages(config)
+			packages, err := backend.developmentPackageNames(config)
 			assert.NilError(t, err)
 			assert.Equal(t, slices.Contains(packages, gpgPackage), test.want)
 		})

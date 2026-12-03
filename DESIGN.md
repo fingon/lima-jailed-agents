@@ -344,15 +344,23 @@ The `tools` sequence selects built-in logical tool definitions independently of
 the native `packages` list. It defaults to `[]`. Global and project lists follow
 package-list semantics: a project list replaces the inherited list, duplicates
 are removed in stable order, and an explicit empty list clears inherited
-selections. The supported names are `uv` and `prek`; unknown names are
-configuration errors. `DevelopmentConfig.Tools` exposes the requested list to
-package callers, and `lja config` reports that effective list rather than its
-expanded dependencies.
+selections. The supported names are `uv`, `prek`, `gopls`, `ty`, and `ruff`;
+unknown names are configuration errors. `DevelopmentConfig.Tools` exposes the
+requested list to package callers, and `lja config` reports that effective list
+rather than its expanded dependencies.
 
 | Tool | Prerequisite | Installation as the guest user |
 | --- | --- | --- |
 | `uv` | Native `pipx` dependency | `pipx install uv` |
 | `prek` | Logical tool `uv` | `uv tool install prek` |
+| `gopls` | Native Go (`golang-go` on Ubuntu/Debian; `golang` on Fedora) | `go install golang.org/x/tools/gopls@latest` |
+| `ty` | Logical tool `uv` | `uv tool install ty` |
+| `ruff` | Logical tool `uv` | `uv tool install ruff` |
+
+These tools are explicitly opt-in: the default selection is empty, and selecting
+or launching omp does not select or install them. `ty` supplies omp's per-file
+Python LSP actions; it does not provision the separate workspace-wide
+diagnostics command, which currently invokes `pyright`.
 
 For example, this configuration requests the complete
 `pipx → uv → prek` dependency chain:
@@ -364,11 +372,13 @@ tools:
 
 LJA resolves transitive prerequisites, deduplicates shared dependencies, and
 prepares them in dependency order, regardless of configured list order.
-Native prerequisites will use the existing guest package backend, including
-when `packages: []` is configured. `pipx` is an automatic native prerequisite,
-not an additional selectable logical tool in the initial release.
-`DevelopmentConfig.Tools` will expose the requested list to package callers;
-`lja config` will report that effective list, not its expanded dependencies.
+Native prerequisites use the existing guest package backend, including when
+`packages: []` is configured. `pipx` is an automatic native prerequisite, not
+an additional selectable logical tool.
+
+`gopls` requires a compatible guest Go toolchain because LJA builds it with the
+guest `go install` command. If an older guest cannot build or run the current
+`gopls`, use a newer Lima template rather than relying on a downgrade.
 
 Tool preparation will run after native package installation and before project
 setup within the existing locked development-preparation flow. Installations

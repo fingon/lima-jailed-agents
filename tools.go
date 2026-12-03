@@ -6,13 +6,15 @@ import (
 )
 
 const (
-	pipxCommand    = "pipx"
-	toolSubcommand = "tool"
+	pipxCommand       = "pipx"
+	toolSubcommand    = "tool"
+	versionSubcommand = "version"
 )
 
 type logicalToolDefinition struct {
 	name             string
 	executable       string
+	versionArgument  string
 	nativePackages   []string
 	prerequisites    []string
 	installArguments []string
@@ -27,20 +29,38 @@ func logicalToolDefinitionByName(name string) (logicalToolDefinition, error) {
 	switch name {
 	case logicalToolUV:
 		return logicalToolDefinition{
-			name:             name,
+			name:             logicalToolUV,
 			executable:       logicalToolUV,
+			versionArgument:  versionFlag,
 			nativePackages:   []string{pipxCommand},
 			installArguments: []string{pipxCommand, installCommand, logicalToolUV},
 		}, nil
 	case logicalToolPrek:
 		return logicalToolDefinition{
-			name:             name,
+			name:             logicalToolPrek,
 			executable:       logicalToolPrek,
+			versionArgument:  versionFlag,
 			prerequisites:    []string{logicalToolUV},
 			installArguments: []string{logicalToolUV, toolSubcommand, installCommand, logicalToolPrek},
 		}, nil
+	case logicalToolGopls:
+		return logicalToolDefinition{
+			name:             logicalToolGopls,
+			executable:       logicalToolGopls,
+			versionArgument:  versionSubcommand,
+			nativePackages:   []string{goCommand},
+			installArguments: []string{goCommand, installCommand, "golang.org/x/tools/gopls@latest"},
+		}, nil
+	case logicalToolTy, logicalToolRuff:
+		return logicalToolDefinition{
+			name:             name,
+			executable:       name,
+			versionArgument:  versionFlag,
+			prerequisites:    []string{logicalToolUV},
+			installArguments: []string{logicalToolUV, toolSubcommand, installCommand, name},
+		}, nil
 	default:
-		return logicalToolDefinition{}, ljaError("unknown logical tool %s; expected one of %s, %s", name, logicalToolUV, logicalToolPrek)
+		return logicalToolDefinition{}, ljaError("unknown logical tool %s; expected one of %s, %s, %s, %s, %s", name, logicalToolUV, logicalToolPrek, logicalToolGopls, logicalToolTy, logicalToolRuff)
 	}
 }
 
@@ -92,11 +112,11 @@ func ensureLogicalTools(options guestPackageOptions, requested []string) error {
 	}
 	processOptions := defaultProcessOptions(options.limactlCommand, options.contexts...)
 	for _, packageName := range plan.nativePackages {
-		executable, executableErr := nativeToolExecutable(packageName)
+		executable, versionArgument, executableErr := nativeToolExecutable(packageName)
 		if executableErr != nil {
 			return executableErr
 		}
-		path, _, probeErr := guestExecutableVersion(options.project, options.vmName, executable, processOptions)
+		path, _, probeErr := guestExecutableVersion(options.project, options.vmName, guestVersionCommand{executable: executable, versionArgument: versionArgument}, processOptions)
 		if probeErr != nil {
 			return ljaError("cannot verify native logical tool dependency %s in VM %s: %w", packageName, options.vmName, probeErr)
 		}
@@ -105,7 +125,7 @@ func ensureLogicalTools(options guestPackageOptions, requested []string) error {
 		}
 	}
 	for _, definition := range plan.tools {
-		path, _, probeErr := guestExecutableVersion(options.project, options.vmName, definition.executable, processOptions)
+		path, _, probeErr := guestExecutableVersion(options.project, options.vmName, guestVersionCommand{executable: definition.executable, versionArgument: definition.versionArgument}, processOptions)
 		if probeErr != nil {
 			return ljaError("cannot verify logical tool %s in VM %s: %w", definition.name, options.vmName, probeErr)
 		}
@@ -116,7 +136,7 @@ func ensureLogicalTools(options guestPackageOptions, requested []string) error {
 		if err := installLogicalTool(options, definition); err != nil {
 			return err
 		}
-		path, _, probeErr = guestExecutableVersion(options.project, options.vmName, definition.executable, processOptions)
+		path, _, probeErr = guestExecutableVersion(options.project, options.vmName, guestVersionCommand{executable: definition.executable, versionArgument: definition.versionArgument}, processOptions)
 		if probeErr != nil {
 			return ljaError("cannot verify logical tool %s in VM %s after installation: %w", definition.name, options.vmName, probeErr)
 		}
@@ -127,12 +147,14 @@ func ensureLogicalTools(options guestPackageOptions, requested []string) error {
 	return nil
 }
 
-func nativeToolExecutable(packageName string) (string, error) {
+func nativeToolExecutable(packageName string) (string, string, error) {
 	switch packageName {
 	case pipxCommand:
-		return pipxCommand, nil
+		return pipxCommand, versionFlag, nil
+	case goCommand:
+		return goCommand, versionSubcommand, nil
 	default:
-		return "", ljaError("native logical tool dependency %s has no executable definition", packageName)
+		return "", "", ljaError("native logical tool dependency %s has no executable definition", packageName)
 	}
 }
 

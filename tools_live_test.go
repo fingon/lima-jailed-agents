@@ -39,7 +39,7 @@ func TestLogicalToolsLiveGuestSmoke(t *testing.T) {
 			config := DevelopmentConfig{
 				Lima:          map[string]any{limaBaseKey: template},
 				Packages:      []string{},
-				Tools:         []string{logicalToolPrek},
+				Tools:         []string{logicalToolPrek, logicalToolGopls, logicalToolTy, logicalToolRuff},
 				CopyGitConfig: false,
 			}
 			options := WorkflowOptions{
@@ -54,10 +54,20 @@ func TestLogicalToolsLiveGuestSmoke(t *testing.T) {
 			})
 			_, err = CreateVM(project, options)
 			assert.NilError(t, err)
-			for _, executable := range []string{pipxCommand, logicalToolUV, logicalToolPrek} {
-				result, runErr := RunGuest(project, vmName, []string{executable, versionFlag}, GuestOptions{Command: limactlPath})
+			commands := [][]string{
+				{pipxCommand, versionFlag},
+				{logicalToolUV, versionFlag},
+				{logicalToolPrek, versionFlag},
+				{goCommand, versionSubcommand},
+				{logicalToolGopls, versionSubcommand},
+				{logicalToolTy, versionFlag},
+				{logicalToolRuff, versionFlag},
+			}
+			for _, command := range commands {
+				result, runErr := RunGuest(project, vmName, command, GuestOptions{Command: limactlPath})
 				assert.NilError(t, runErr)
 				assert.Equal(t, result.ExitCode, 0)
+				assert.Assert(t, strings.TrimSpace(string(result.Stdout)) != "")
 			}
 		})
 	}
