@@ -9,6 +9,9 @@ const (
 	pipxCommand       = "pipx"
 	toolSubcommand    = "tool"
 	versionSubcommand = "version"
+	pnpmInstallScript = "exec " + npmCommand + " " + installCommand + " " +
+		npmEngineStrictFlag + " " + npmGlobalFlag +
+		` --prefix "${HOME:?guest HOME is required}/.local" ` + logicalToolPnpm + "@latest"
 )
 
 type logicalToolDefinition struct {
@@ -35,6 +38,13 @@ func logicalToolDefinitionByName(name string) (logicalToolDefinition, error) {
 			nativePackages:   []string{pipxCommand},
 			installArguments: []string{pipxCommand, installCommand, logicalToolUV},
 		}, nil
+	case logicalToolPnpm:
+		return logicalToolDefinition{
+			name:             logicalToolPnpm,
+			executable:       logicalToolPnpm,
+			versionArgument:  versionFlag,
+			installArguments: []string{shellCommand, shellCommandFlag, pnpmInstallScript, programName},
+		}, nil
 	case logicalToolPrek:
 		return logicalToolDefinition{
 			name:             logicalToolPrek,
@@ -60,7 +70,7 @@ func logicalToolDefinitionByName(name string) (logicalToolDefinition, error) {
 			installArguments: []string{logicalToolUV, toolSubcommand, installCommand, name},
 		}, nil
 	default:
-		return logicalToolDefinition{}, ljaError("unknown logical tool %s; expected one of %s, %s, %s, %s, %s", name, logicalToolUV, logicalToolPrek, logicalToolGopls, logicalToolTy, logicalToolRuff)
+		return logicalToolDefinition{}, ljaError("unknown logical tool %s; expected one of %s, %s, %s, %s, %s, %s", name, logicalToolUV, logicalToolPrek, logicalToolGopls, logicalToolTy, logicalToolRuff, logicalToolPnpm)
 	}
 }
 
@@ -163,6 +173,11 @@ func installLogicalTool(options guestPackageOptions, definition logicalToolDefin
 	processOptions := defaultProcessOptions(options.limactlCommand, options.contexts...)
 	processOptions.captureOutput = true
 	processOptions.check = false
+	if definition.name == logicalToolPnpm {
+		if err := ensureNodeRuntime(options.project, options.vmName, options.limactlCommand, options.contexts...); err != nil {
+			return ljaError("cannot prepare Node runtime for logical tool pnpm in VM %s: %w", options.vmName, err)
+		}
+	}
 	result, err := runGuest(options.project, options.vmName, definition.installArguments, guestExecution(processOptions, nil))
 	if err != nil {
 		return ljaError("cannot install logical tool %s in VM %s: %w", definition.name, options.vmName, err)

@@ -344,7 +344,7 @@ The `tools` sequence selects built-in logical tool definitions independently of
 the native `packages` list. It defaults to `[]`. Global and project lists follow
 package-list semantics: a project list replaces the inherited list, duplicates
 are removed in stable order, and an explicit empty list clears inherited
-selections. The supported names are `uv`, `prek`, `gopls`, `ty`, and `ruff`;
+The supported names are `uv`, `prek`, `gopls`, `ty`, `ruff`, and `pnpm`;
 unknown names are configuration errors. `DevelopmentConfig.Tools` exposes the
 requested list to package callers, and `lja config` reports that effective list
 rather than its expanded dependencies.
@@ -356,6 +356,7 @@ rather than its expanded dependencies.
 | `gopls` | Native Go (`golang-go` on Ubuntu/Debian; `golang` on Fedora) | `go install golang.org/x/tools/gopls@latest` |
 | `ty` | Logical tool `uv` | `uv tool install ty` |
 | `ruff` | Logical tool `uv` | `uv tool install ruff` |
+| `pnpm` | Guest Node/npm only when pnpm is missing | `exec npm install --engine-strict -g --prefix "${HOME:?guest HOME is required}/.local" pnpm@latest` |
 
 These tools are explicitly opt-in: the default selection is empty, and selecting
 or launching omp does not select or install them. `ty` supplies omp's per-file
@@ -375,6 +376,12 @@ prepares them in dependency order, regardless of configured list order.
 Native prerequisites use the existing guest package backend, including when
 `packages: []` is configured. `pipx` is an automatic native prerequisite, not
 an additional selectable logical tool.
+
+`pnpm` is opt-in and is not a native package or an agent prerequisite. A
+working guest `pnpm` is reused without modification. If it is missing, LJA first
+ensures runnable guest `node` and `npm` through the selected backend, then runs
+the fixed npm install as the guest user into `$HOME/.local`; the existing PATH
+bootstrap exposes `$HOME/.local/bin`. A present but failing `pnpm` is an error.
 
 `gopls` requires a compatible guest Go toolchain because LJA builds it with the
 guest `go install` command. If an older guest cannot build or run the current

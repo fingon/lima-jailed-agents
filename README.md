@@ -248,9 +248,14 @@ setup: []
 ```
 
 `packages`, `tools`, and `agents` replace the inherited lists and are
-deduplicated. Logical tools support `uv`, `prek`, `gopls`, `ty`, and `ruff`;
-selecting `prek` automatically prepares the native `pipx` prerequisite and `uv`
-before installing `prek`. An explicit empty list clears inherited selections.
+deduplicated. Logical tools support `uv`, `prek`, `gopls`, `ty`, `ruff`, and
+`pnpm`; selecting `prek` automatically prepares the native `pipx` prerequisite
+and `uv` before installing `prek`. An explicit empty list clears inherited
+selections.
+`pnpm` is opt-in with `tools: [pnpm]`. LJA reuses a working guest pnpm; if it is
+missing, it bootstraps Node/npm only then and installs upstream `pnpm@latest` as
+the guest user into `$HOME/.local` with strict npm engine checking. A present
+but failing pnpm is reported rather than overwritten.
 The project `agents` list therefore controls which agents are installed by
 default. `env` is merged by name, with the project taking precedence. Setup
 commands and passthrough names append to the global values unless a project sets

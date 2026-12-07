@@ -145,11 +145,11 @@ func TestDevelopmentConfigurationTools(t *testing.T) {
 	assert.DeepEqual(t, global.Tools, []string{logicalToolPrek, logicalToolUV, logicalToolPrek})
 	assert.Equal(t, global.HasTools, true)
 
-	project, err := decodeDevelopmentConfig([]byte("tools: [uv, prek, uv]\n"), true)
+	project, err := decodeDevelopmentConfig([]byte("tools: [uv, pnpm, prek, uv, pnpm]\n"), true)
 	assert.NilError(t, err)
 	config := applyDevelopmentConfig(DefaultDevelopmentConfig(), global, "global")
 	config = applyDevelopmentConfig(config, project, "project")
-	assert.DeepEqual(t, config.Tools, []string{logicalToolUV, logicalToolPrek})
+	assert.DeepEqual(t, config.Tools, []string{logicalToolUV, logicalToolPnpm, logicalToolPrek})
 
 	empty, err := decodeDevelopmentConfig([]byte("tools: []\n"), true)
 	assert.NilError(t, err)

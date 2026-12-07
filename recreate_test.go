@@ -36,6 +36,7 @@ const (
 	renameHelpStage                       = "rename-help"
 	packageInstallStage                   = "package-install"
 	nodeRuntimeFailureMode                = "failing"
+	nodeRuntimeMissingMode                = "missing-until-installed"
 	nodeRuntimeFailureMessage             = "node runtime failed"
 	logicalToolVersionOutput              = "v1.0.0"
 	logicalToolInstallationFailureMessage = "logical tool installation failed"
@@ -295,6 +296,15 @@ func runVMProcess() error {
 				}
 			}
 		}
+		if len(guestArguments) == 4 && guestArguments[0] == shellCommand && guestArguments[1] == shellCommandFlag && guestArguments[2] == pnpmInstallScript && guestArguments[3] == programName {
+			if os.Getenv(logicalToolInstallFailureEnv) == logicalToolPnpm {
+				if err := database.save(); err != nil {
+					return err
+				}
+				return vmProcessExitError{code: 23, message: logicalToolInstallationFailureMessage}
+			}
+			database.LogicalTools[logicalToolPnpm] = true
+		}
 		if len(guestArguments) > 1 && guestArguments[0] == bunCommand && guestArguments[1] == updateCommandName && ompMode == ompTestUpdateFailure {
 			return vmProcessExitError{code: 23, message: ompTestUpdateError}
 		}
@@ -369,7 +379,7 @@ func runVMProcess() error {
 				return err
 			}
 		}
-		if len(guestArguments) == 2 && guestArguments[1] == versionFlag && (guestArguments[0] == pipxCommand || guestArguments[0] == logicalToolUV || guestArguments[0] == logicalToolPrek) {
+		if len(guestArguments) == 2 && guestArguments[1] == versionFlag && (guestArguments[0] == pipxCommand || guestArguments[0] == logicalToolUV || guestArguments[0] == logicalToolPrek || guestArguments[0] == logicalToolPnpm) {
 			if os.Getenv(logicalToolProbeFailureEnv) == guestArguments[0] {
 				if err := database.save(); err != nil {
 					return err
@@ -403,10 +413,13 @@ func runVMProcess() error {
 			}
 			ompMissing := !database.LogicalTools[ompAgentName] && ((name == ompAgentName && ompMode != ompTestReuse) ||
 				(name == bunCommand && ompMode == ompTestBootstrap))
+			nodeRuntimeMissing := (name == nodeCommand || name == npmCommand) &&
+				os.Getenv(vmNodeRuntimeModeEnv) == nodeRuntimeMissingMode && !database.PackageInstallationDone
 			if ompMissing || (name == pipxCommand && !database.PackageInstallationDone) ||
 				(name == logicalToolUV && !database.LogicalTools[logicalToolUV]) || (name == logicalToolPrek && !database.LogicalTools[logicalToolPrek]) ||
 				(name == goCommand && !database.LogicalTools[goCommand]) || (name == logicalToolGopls && !database.LogicalTools[logicalToolGopls]) ||
-				(name == logicalToolTy && !database.LogicalTools[logicalToolTy]) || (name == logicalToolRuff && !database.LogicalTools[logicalToolRuff]) {
+				(name == logicalToolTy && !database.LogicalTools[logicalToolTy]) || (name == logicalToolRuff && !database.LogicalTools[logicalToolRuff]) ||
+				(name == logicalToolPnpm && !database.LogicalTools[logicalToolPnpm]) || nodeRuntimeMissing {
 				if err := database.save(); err != nil {
 					return err
 				}
@@ -457,6 +470,7 @@ func vmFixture(t *testing.T, status string) (string, string, WorkflowOptions) {
 	t.Setenv(vmBinaryEnv, binary)
 	t.Setenv(vmDatabaseEnv, filepath.Join(root, "vms.json"))
 	t.Setenv(vmFailureEnv, "")
+	t.Setenv(vmNodeRuntimeModeEnv, "")
 	t.Setenv(logicalToolInstallFailureEnv, "")
 	t.Setenv(logicalToolProbeFailureEnv, "")
 	t.Setenv(logicalToolConnectionFailureEnv, "")
@@ -636,6 +650,147 @@ func TestPreparationInstallsLogicalToolsBeforeSetup(t *testing.T) {
 	assert.Assert(t, packageIndex < uvIndex)
 	assert.Assert(t, uvIndex < prekIndex)
 	assert.Assert(t, prekIndex < setupIndex)
+}
+
+func TestPreparationPnpm(t *testing.T) {
+	for _, test := range []struct {
+		name              string
+		nodeRuntimeMode   string
+		preinstalled      bool
+		installFailure    bool
+		probeFailure      bool
+		repeat            bool
+		wantPnpmInstall   int
+		wantNativeInstall int
+		wantSetupCount    int
+		wantError         string
+		wantDetail        string
+	}{
+		{
+			name:            "fresh guest with working Node/npm",
+			repeat:          true,
+			wantPnpmInstall: 1,
+			wantSetupCount:  2,
+		},
+		{
+			name:              "fresh guest with missing Node/npm",
+			nodeRuntimeMode:   nodeRuntimeMissingMode,
+			wantPnpmInstall:   1,
+			wantNativeInstall: 1,
+			wantSetupCount:    1,
+		},
+		{
+			name:            "preinstalled pnpm with missing Node/npm",
+			nodeRuntimeMode: nodeRuntimeMissingMode,
+			preinstalled:    true,
+			wantSetupCount:  1,
+		},
+		{
+			name:         "broken preinstalled pnpm",
+			preinstalled: true,
+			probeFailure: true,
+			wantError:    "guest executable pnpm is present but failed",
+		},
+		{
+			name:            "pnpm install failure",
+			installFailure:  true,
+			wantPnpmInstall: 1,
+			wantError:       "cannot install logical tool pnpm",
+			wantDetail:      logicalToolInstallationFailureMessage,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			project, vmName, options := vmFixture(t, limaStatusRunning)
+			t.Setenv(vmNodeRuntimeModeEnv, test.nodeRuntimeMode)
+			if test.installFailure {
+				t.Setenv(logicalToolInstallFailureEnv, logicalToolPnpm)
+			}
+			if test.probeFailure {
+				t.Setenv(logicalToolProbeFailureEnv, logicalToolPnpm)
+			}
+
+			database, err := readVMDatabase()
+			assert.NilError(t, err)
+			database.LogicalTools[logicalToolPnpm] = test.preinstalled
+			assert.NilError(t, database.save())
+
+			config := DevelopmentConfig{
+				Packages:      []string{},
+				Tools:         []string{logicalToolPnpm},
+				CopyGitConfig: false,
+				Setup:         []SetupCommand{{Command: testSetupCommand}},
+			}
+			preparation := developmentPreparationOptions{
+				project:        project,
+				vmName:         vmName,
+				config:         &config,
+				limactlCommand: options.LimaCommand,
+			}
+			err = prepareDevelopment(preparation)
+			if test.wantError != "" {
+				assert.ErrorContains(t, err, test.wantError)
+				assert.ErrorContains(t, err, vmName)
+				if test.wantDetail != "" {
+					assert.ErrorContains(t, err, test.wantDetail)
+				}
+			} else {
+				assert.NilError(t, err)
+				if test.repeat {
+					assert.NilError(t, prepareDevelopment(preparation))
+				}
+			}
+
+			database, err = readVMDatabase()
+			assert.NilError(t, err)
+			pnpmInstallations := 0
+			nativeInstallations := 0
+			runtimeProbes := 0
+			pnpmInstallIndex := -1
+			pnpmVersionIndex := -1
+			setupIndex := -1
+			for index, operation := range database.Operations {
+				if len(operation) < 5 {
+					continue
+				}
+				guestArguments := unwrapGuestPathArguments(operation[4:])
+				if len(guestArguments) == 4 && guestArguments[0] == shellCommand && guestArguments[1] == shellCommandFlag && guestArguments[2] == pnpmInstallScript && guestArguments[3] == programName {
+					pnpmInstallations++
+					if pnpmInstallIndex < 0 {
+						pnpmInstallIndex = index
+					}
+				}
+				if isPackageInstallationCommand(operation[4:]) {
+					nativeInstallations++
+				}
+				if len(guestArguments) == 2 && guestArguments[0] == logicalToolPnpm && guestArguments[1] == versionFlag && pnpmVersionIndex < 0 {
+					pnpmVersionIndex = index
+				}
+				if (len(guestArguments) == 3 && guestArguments[0] == guestCommandProbe && guestArguments[1] == guestCommandProbeFlag && (guestArguments[2] == nodeCommand || guestArguments[2] == npmCommand)) ||
+					(len(guestArguments) == 2 && (guestArguments[0] == nodeCommand || guestArguments[0] == npmCommand) && guestArguments[1] == versionFlag) {
+					runtimeProbes++
+				}
+				if len(operation) > 0 && operation[len(operation)-1] == testSetupCommand && setupIndex < 0 {
+					setupIndex = index
+				}
+			}
+			assert.Equal(t, pnpmInstallations, test.wantPnpmInstall)
+			assert.Equal(t, nativeInstallations, test.wantNativeInstall)
+			assert.Equal(t, database.VMs[vmName].SetupCount, test.wantSetupCount)
+			if test.preinstalled {
+				assert.Equal(t, runtimeProbes, 0)
+			}
+			if test.wantError == "" {
+				assert.Equal(t, database.LogicalTools[logicalToolPnpm], true)
+				assert.Assert(t, pnpmVersionIndex >= 0)
+				assert.Assert(t, setupIndex >= 0)
+				assert.Assert(t, pnpmVersionIndex < setupIndex)
+				if pnpmInstallations > 0 {
+					assert.Assert(t, pnpmInstallIndex >= 0)
+					assert.Assert(t, pnpmInstallIndex < pnpmVersionIndex)
+				}
+			}
+		})
+	}
 }
 
 func TestPreparationReusesLogicalToolsWithoutUpgrading(t *testing.T) {

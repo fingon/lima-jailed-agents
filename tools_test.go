@@ -23,6 +23,13 @@ func TestResolveLogicalTools(t *testing.T) {
 			wantInstall: [][]string{{pipxCommand, installCommand, logicalToolUV}},
 		},
 		{
+			name:        "pnpm",
+			requested:   []string{logicalToolPnpm},
+			wantNative:  []string{},
+			wantTools:   []string{logicalToolPnpm},
+			wantInstall: [][]string{{shellCommand, shellCommandFlag, `exec npm install --engine-strict -g --prefix "${HOME:?guest HOME is required}/.local" pnpm@latest`, programName}},
+		},
+		{
 			name:        "prek includes uv",
 			requested:   []string{logicalToolPrek},
 			wantNative:  []string{pipxCommand},

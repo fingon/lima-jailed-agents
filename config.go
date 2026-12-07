@@ -43,6 +43,7 @@ const (
 	logicalToolGopls                    = "gopls"
 	logicalToolTy                       = "ty"
 	logicalToolRuff                     = "ruff"
+	logicalToolPnpm                     = "pnpm"
 	yamlBoolTag                         = "!!bool"
 	yamlMapTag                          = "!!map"
 	yamlNullTag                         = "!!null"
